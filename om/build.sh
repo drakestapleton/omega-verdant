@@ -104,12 +104,23 @@ build_one() {
 build_one "$SCRIPT_DIR/core/verdant_neural.om" "verdant-neural"
 build_one "$SCRIPT_DIR/core/verdant_slm_jit.om" "verdant-slm-jit"
 build_one "$SCRIPT_DIR/core/verdant_raster.om" "verdant-raster"
-if [ -f "$SCRIPT_DIR/vram/vram_codec.om" ]; then
-  build_one "$SCRIPT_DIR/vram/vram_codec.om" "omega-vram"
-fi
-if [ -f "$SCRIPT_DIR/aqm/aqm_engine.om" ]; then
-  build_one "$SCRIPT_DIR/aqm/aqm_engine.om" "omega-aqm"
-fi
-if [ -f "$SCRIPT_DIR/vtk/vtk_quant.om" ]; then
-  build_one "$SCRIPT_DIR/vtk/vtk_quant.om" "omega-vtk"
+build_one "$SCRIPT_DIR/vram/vram_codec.om" "omega-vram"
+build_one "$SCRIPT_DIR/aqm/aqm_engine.om" "omega-aqm"
+build_one "$SCRIPT_DIR/vtk/vtk_quant.om" "omega-vtk"
+build_one "$SCRIPT_DIR/codecs/verdant_codecs.om" "omega-codecs"
+build_one "$SCRIPT_DIR/wasm/irwasm_v128.om" "omega-irwasm-v128"
+build_one "$SCRIPT_DIR/si2/world_pe_jit.om" "omega-world-pe"
+build_one "$SCRIPT_DIR/si2/memo_replay.om" "omega-memo-replay"
+build_one "$SCRIPT_DIR/si2/physics_units.om" "omega-physics"
+build_one "$SCRIPT_DIR/si2/slm_crystallize.om" "omega-slm-cryst"
+
+# Build the pure-OM local HTTP/SSE/RPC server into om/bin/
+if [ "$OS/$ARCH" = "Darwin/arm64" ]; then
+  if [ -x "${NG_BIN:-/tmp/omega-verdant-ng-macos}" ] || [ -f "${OMEGA_MV_DIR:-$HOME/workspace/omega-mv}/seed/ng/ng.units" ]; then
+    OUT_BIN="$OUT_DIR/omega-verdant-serve-macos" OMC="$OMC_BIN" sh "$SCRIPT_DIR/server/build-server.sh"
+    ln -sf "omega-verdant-serve-macos" "$OUT_DIR/omega-verdant-serve"
+  fi
+elif [ "$OS/$ARCH" = "Linux/aarch64" ]; then
+  OUT_BIN="$OUT_DIR/omega-verdant-serve-linux-aarch64" OMC="$OMC_BIN" sh "$SCRIPT_DIR/server/build-server.sh"
+  ln -sf "omega-verdant-serve-linux-aarch64" "$OUT_DIR/omega-verdant-serve"
 fi
