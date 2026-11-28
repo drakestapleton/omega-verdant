@@ -1,0 +1,4 @@
+om/bin/
+*.tmp
+*.build.om
+.DS_Store

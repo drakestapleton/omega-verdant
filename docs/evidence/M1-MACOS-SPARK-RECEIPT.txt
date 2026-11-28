@@ -1,0 +1,34 @@
+omega-verdant Milestone 1 Hardware Verification Receipt
+Date: 2026-11-28
+Status: HOST-VERIFIED (macOS Apple Silicon ARM64 Mach-O + DGX Spark Linux AArch64 Static ELF)
+
+1. Locked Compiler Digests (om/omc.lock)
+- darwin-arm64:  68a590c37dfb1ec37a183f0032e02db1570db299266f574f65556edfc70feb9c
+- linux-aarch64: 85b84c6de85083e4d9d2368015c1ddcab3d863aada922be0e63d774dddf23134
+
+2. Built Binary SHA-256 Digests (2x Deterministic Rebuild Verified)
+Darwin/arm64 (Mach-O 64-bit arm64):
+- verdant-neural-macos:  468e7f450631e5249d57b0c7b80f349467bf853d298b28e65ff8f2a55df5eb6a
+- verdant-slm-jit-macos: 6816c7f4ff32d0470454080046e2a6aa70ab6bf22628a87097850fe08a0852ec
+- verdant-raster-macos:  cc1ced4e5197f95b34c1ab3ccba0ae5169a5fdc52774762449c5f70003f3f903
+- omega-vram-macos:      982fedc1501e2d454061474cc948dd2100e482504c0ac3ac585a2d2da43d574e
+- omega-aqm-macos:       d7bcbb609373143e2ef252e21edaf743f4633b9b75bd10bcdd7fd8d2fe322889
+- omega-vtk-macos:       4d914567da01364258aa93790d39f0991b5653b5ed9e1c6a1061caba1e3b7f10
+
+Linux/aarch64 (Static ELF, readelf -d: "There is no dynamic section in this file."):
+- verdant-neural-linux-aarch64:  a673d1360825a55d5d3039eccf86a1b0af048e646e35f9c2888ac2e1025a9654
+- verdant-slm-jit-linux-aarch64: 201e8d6b99679ff5859669d892d3ef8b2c20e8f3df5ab05c21faa1e04547ca9a
+- verdant-raster-linux-aarch64:  b44d87ec51122770111b1accf93dce7d2e6175dcf0a2f7761e0c3bad5cc3a872
+- omega-vram-linux-aarch64:      e0b93411a105d27b172074eff24c001288ecc5d5dbe4fcbda283fc05b34ff578
+- omega-aqm-linux-aarch64:       ce600c259bb9ece4af6adf68798b8d251dcaf386fd7b3ca8da01f7ebf2803a53
+- omega-vtk-linux-aarch64:       81c8d3e651e78b29673fedc95f0034d98ab3ad7c67303d99237bba7e32e28340
+
+3. Cross-Platform Bit-Exact Self-Test & Refusal Gate Results (scripts/gate-m1.sh)
+- omc_lock_refusal:      PASS (exit=3 on both Darwin/arm64 and Linux/aarch64)
+- deterministic_rebuild: PASS (6/6 binaries bit-identical on both platforms)
+- omega-vram:            OMEGA_VRAM_SELF_TEST PASS ded2a30eebfcff94
+- omega-aqm:             OMEGA_AQM_SELF_TEST PASS e949546c0d887651
+- omega-vtk:             OMEGA_VTK_SELF_TEST PASS f04f12852c0f2fb7
+- planted_defect_killed: PASS (Q4_K +1.0 perturbation exited rc=3 on both platforms)
+- Combined stdout SHA-256 (Darwin/arm64):  c4c7271fb50bfa47df415613a2a5fe4619b4b277a657851590e47ae4a1912a90
+- Combined stdout SHA-256 (Linux/aarch64): c4c7271fb50bfa47df415613a2a5fe4619b4b277a657851590e47ae4a1912a90
