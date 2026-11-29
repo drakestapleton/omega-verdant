@@ -25,12 +25,29 @@ const OP_VDNT_PACK uint 7
 const OP_VDNT_VERIFY uint 8
 const OP_HOLO_VERIFY uint 9
 const OP_SELF_TEST uint 10
+const OP_STITCH_ADMIT uint 11
+const OP_PRISM_SEED_OMK uint 12
+const OP_OMK_TO_PRISM uint 13
+const OP_PRISM_SEAL_STCH uint 14
 
 const STATUS_OK uint 0
 const STATUS_BAD_MAGIC uint 1
 const STATUS_UNKNOWN_OP uint 2
 const STATUS_BAD_LEN uint 3
 const STATUS_VERIFY_FAIL uint 5
+const STATUS_AUDIENCE_REFUSED uint 11
+const STATUS_WINDOW_EXPIRED uint 12
+const STATUS_BAD_UTF8 uint 13
+const STATUS_GATE64_REFUSED uint 14
+const STATUS_UNLISTED_TOOL uint 15
+
+const PRISM_TGT_WASM_V128 uint 0
+const PRISM_TGT_GB10_SM121 uint 1
+const PRISM_TGT_GLB_MESH uint 2
+const PRISM_TGT_BWF_SYNTH uint 3
+
+const STITCH_WINDOW_MS ulong 60000
+const FP2_P ulong 2147483647
 
 const GLB_MAGIC uint 0x46546c67
 const GLB_CHUNK_JSON uint 0x4e4f534a
@@ -94,6 +111,12 @@ global vdnt_pay_len ulong 1
 global mk_nodes uchar 512
 global mk_next uchar 512
 global mk_pair uchar 65
+global omk_buf uchar 256
+global omh_wit uchar 16
+global prism_root uchar 32
+global prism_uorc uchar 32
+global pw_len ulong 1
+global prism_tmp uchar 1024
 
 text msg_pass "OMEGA_CODECS_SELF_TEST PASS"
 text hex_chars "0123456789abcdef"
@@ -110,6 +133,24 @@ text hl_leaf0 "verdant-manifest-v6"
 text hl_leaf1 "scene:citadel.glb"
 text hl_leaf2 "stream:lod0-2.uorc"
 text hl_leaf3 "shards:stch-2of3"
+text stch_dom_admit "STCH-ADMIT-v1"
+text stch_dom_ok "STCH-ADMITTED"
+text stch_local_aud "omega-verdant-local"
+text stch_bad_aud "wrong-instance"
+text tool_synth "synthesize-prism"
+text tool_route "route-strands"
+text tool_tune "tune-omz"
+text tool_ver "verify-omh"
+text tool_stch "seal-stch"
+text tool_bad "rm-rf-prism"
+text omk_dom_seed "OMK01-PRISM"
+text omh_dom_chal "OMH01-FP2"
+text prism_seed_ok "omega-lattice-citadel-v1"
+text prism_agent_id "prism:agent:omega-council-01"
+text prism_maint_id "prism:maint:drake-sovereign"
+text exp_p_mem "memory"
+text exp_p_step "prism_step_v128"
+text exp_p_law "prism_law_id"
 
 note ============================================================
 note Shared Buffer Access & Little-Endian Helpers
@@ -2071,6 +2112,970 @@ fn test_holo_codec to ulong
   ret h
 end
 
+note ============================================================
+note Format 6: Verdant Studio Prism Adapter (VOMC OP 11..14)
+note   OP 11 OP_STITCH_ADMIT    - Signed Stitch tools/call envelope (+-60s window, audience, allowlist)
+note   OP 12 OP_PRISM_SEED_OMK  - Strict UTF-8 seed -> BLAKE3 OMK01 DAG + 16B OMH01 F_p^2 witness
+note   OP 13 OP_OMK_TO_PRISM    - Verified OMK01 -> WASM v128 / GB10 SM121 / GLB / BWF PCM
+note   OP 14 OP_PRISM_SEAL_STCH - Holo v6 BLAKE3 root + UORC chain + STCH 2-of-3 XOR shards
+note ============================================================
+
+fn u16_le_src src uint off ulong to ulong
+  lo = ulong get_src_byte src off
+  hi = ulong get_src_byte src (add off ulong 1)
+  ret or lo (shl hi ulong 8)
+end
+
+fn u64_le_src src uint off ulong to ulong
+  lo = ulong u32_le_src src off
+  hi = ulong u32_le_src src (add off ulong 4)
+  ret or lo (shl hi ulong 32)
+end
+
+fn put_u16_res off ulong v ulong to void
+  put rpc_res off (uchar and v ulong 255)
+  put rpc_res (add off ulong 1) (uchar and (shr v ulong 8) ulong 255)
+end
+
+fn put_u16_in off ulong v ulong to void
+  put rpc_in off (uchar and v ulong 255)
+  put rpc_in (add off ulong 1) (uchar and (shr v ulong 8) ulong 255)
+end
+
+fn put_u64_in off ulong v ulong to void
+  put_u32_in off (uint and v ulong 4294967295)
+  put_u32_in (add off ulong 4) (uint and (shr v ulong 32) ulong 4294967295)
+end
+
+fn src_eq_text src uint off ulong n ulong txt view uchar * to bool
+  if ne n (len txt)
+    ret false
+  end
+  diff = uchar 0
+  for i ulong n bound 128
+    a = get_src_byte src (add off i)
+    b = get txt i
+    diff = or diff (xor a b)
+  end
+  ret eq diff uchar 0
+end
+
+fn b3_update_text txt view uchar * to void
+  n = len txt
+  for i ulong n bound 128
+    b3_byte (get txt i)
+  end
+end
+
+fn stitch_tool_allowed src uint off ulong n ulong to bool
+  if src_eq_text src off n tool_synth
+    ret true
+  end
+  if src_eq_text src off n tool_route
+    ret true
+  end
+  if src_eq_text src off n tool_tune
+    ret true
+  end
+  if src_eq_text src off n tool_ver
+    ret true
+  end
+  if src_eq_text src off n tool_stch
+    ret true
+  end
+  ret false
+end
+
+fn stitch_compute_tag src uint total_len ulong to void
+  b3_reset
+  b3_update_text stch_dom_admit
+  b3_update_src src ulong 0 ulong 32
+  b3_update_src src ulong 64 (sub total_len ulong 64)
+  b3_final
+end
+
+fn stitch_check_lens src uint total_len ulong to bool
+  if lt total_len ulong 68
+    ret false
+  end
+  aud_len = ulong u32_le_src src ulong 16
+  tool_len = ulong u32_le_src src ulong 20
+  ag_len = ulong u32_le_src src ulong 24
+  mt_len = ulong u32_le_src src ulong 28
+  if eq aud_len ulong 0
+    ret false
+  end
+  if eq tool_len ulong 0
+    ret false
+  end
+  if eq ag_len ulong 0
+    ret false
+  end
+  if eq mt_len ulong 0
+    ret false
+  end
+  need = add ulong 64 (add (add aud_len tool_len) (add ag_len mt_len))
+  ret eq need total_len
+end
+
+fn stitch_check_window src uint to bool
+  issued_ms = u64_le_src src ulong 0
+  now_ms = u64_le_src src ulong 8
+  delta = ulong 0
+  if ge now_ms issued_ms
+    delta = sub now_ms issued_ms
+  else
+    delta = sub issued_ms now_ms
+  end
+  ret le delta STITCH_WINDOW_MS
+end
+
+fn stitch_admit src uint total_len ulong to uint
+  if not (stitch_check_lens src total_len)
+    ret STATUS_BAD_LEN
+  end
+  if not (stitch_check_window src)
+    ret STATUS_WINDOW_EXPIRED
+  end
+  aud_len = ulong u32_le_src src ulong 16
+  if not (src_eq_text src ulong 64 aud_len stch_local_aud)
+    ret STATUS_AUDIENCE_REFUSED
+  end
+  tool_len = ulong u32_le_src src ulong 20
+  if not (stitch_tool_allowed src (add ulong 64 aud_len) tool_len)
+    ret STATUS_UNLISTED_TOOL
+  end
+  stitch_compute_tag src total_len
+  if not (b3_eq_src src ulong 32)
+    ret STATUS_VERIFY_FAIL
+  end
+  b3_reset
+  b3_update_text stch_dom_ok
+  b3_update_src src ulong 32 ulong 32
+  b3_final
+  for i ulong 32 bound 33
+    put rpc_res i (get b3_dig i)
+  end
+  ret STATUS_OK
+end
+
+note Strict UTF-8 validation matching verdant-studio Svg.lex.tex sequenceLength.
+fn utf8_is_cont b uchar to bool
+  ret eq (and b uchar 192) uchar 128
+end
+
+fn utf8_check_3 b0 uchar b1 uchar b2 uchar to bool
+  if not (utf8_is_cont b1)
+    ret false
+  end
+  if not (utf8_is_cont b2)
+    ret false
+  end
+  if eq b0 uchar 224
+    if lt b1 uchar 160
+      ret false
+    end
+  end
+  if eq b0 uchar 237
+    if ge b1 uchar 160
+      ret false
+    end
+  end
+  if eq b0 uchar 239
+    if eq b1 uchar 191
+      if ge b2 uchar 190
+        ret false
+      end
+    end
+  end
+  ret true
+end
+
+fn utf8_check_4 b0 uchar b1 uchar b2 uchar b3 uchar to bool
+  if not (utf8_is_cont b1)
+    ret false
+  end
+  if not (utf8_is_cont b2)
+    ret false
+  end
+  if not (utf8_is_cont b3)
+    ret false
+  end
+  if eq b0 uchar 240
+    if lt b1 uchar 144
+      ret false
+    end
+  end
+  if eq b0 uchar 244
+    if ge b1 uchar 144
+      ret false
+    end
+  end
+  ret true
+end
+
+fn utf8_validate_seed src uint off ulong slen ulong to bool
+  if eq slen ulong 0
+    ret false
+  end
+  if gt slen ulong 512
+    ret false
+  end
+  i = ulong 0
+  while lt i slen bound 513
+    b0 = get_src_byte src (add off i)
+    if lt b0 uchar 128
+      if lt b0 uchar 32
+        ok_ctl = false
+        if eq b0 uchar 9
+          ok_ctl = true
+        end
+        if eq b0 uchar 10
+          ok_ctl = true
+        end
+        if eq b0 uchar 13
+          ok_ctl = true
+        end
+        if not ok_ctl
+          ret false
+        end
+      end
+      if eq b0 uchar 127
+        ret false
+      end
+      i = add i ulong 1
+    else
+      if lt b0 uchar 194
+        ret false
+      end
+      if lt b0 uchar 224
+        if ge (add i ulong 1) slen
+          ret false
+        end
+        b1 = get_src_byte src (add off (add i ulong 1))
+        if not (utf8_is_cont b1)
+          ret false
+        end
+        i = add i ulong 2
+      else
+        if lt b0 uchar 240
+          if ge (add i ulong 2) slen
+            ret false
+          end
+          b1 = get_src_byte src (add off (add i ulong 1))
+          b2 = get_src_byte src (add off (add i ulong 2))
+          if not (utf8_check_3 b0 b1 b2)
+            ret false
+          end
+          i = add i ulong 3
+        else
+          if gt b0 uchar 244
+            ret false
+          end
+          if ge (add i ulong 3) slen
+            ret false
+          end
+          b1 = get_src_byte src (add off (add i ulong 1))
+          b2 = get_src_byte src (add off (add i ulong 2))
+          b3 = get_src_byte src (add off (add i ulong 3))
+          if not (utf8_check_4 b0 b1 b2 b3)
+            ret false
+          end
+          i = add i ulong 4
+        end
+      end
+    end
+  end
+  ret true
+end
+
+note Overflow-free F_{p^2} arithmetic over M31 (p = 2^31 - 1, u^2 = -1).
+fn fp_sub a ulong b ulong to ulong
+  am = rem a FP2_P
+  bm = rem b FP2_P
+  if ge am bm
+    ret sub am bm
+  end
+  ret sub (add am FP2_P) bm
+end
+
+fn fp2_put_u32 off ulong v ulong to void
+  put omh_wit off (uchar and v ulong 255)
+  put omh_wit (add off ulong 1) (uchar and (shr v ulong 8) ulong 255)
+  put omh_wit (add off ulong 2) (uchar and (shr v ulong 16) ulong 255)
+  put omh_wit (add off ulong 3) (uchar and (shr v ulong 24) ulong 255)
+end
+
+fn fp2_mul_re a ulong b ulong c ulong d ulong to ulong
+  ac = rem (mul a c) FP2_P
+  bd = rem (mul b d) FP2_P
+  ret fp_sub ac bd
+end
+
+fn fp2_mul_im a ulong b ulong c ulong d ulong to ulong
+  ad = rem (mul a d) FP2_P
+  bc = rem (mul b c) FP2_P
+  ret rem (add ad bc) FP2_P
+end
+
+fn fp2_eval_point src uint tok_off ulong z_re ulong z_im ulong out_idx ulong to void
+  r_re = ulong 0
+  r_im = ulong 0
+  for k ulong 32 bound 33
+    tok = u16_le_src src (add tok_off (mul k ulong 2))
+    n_re = rem (add (fp2_mul_re r_re r_im z_re z_im) tok) FP2_P
+    n_im = fp2_mul_im r_re r_im z_re z_im
+    r_re = n_re
+    r_im = n_im
+  end
+  fp2_put_u32 (mul out_idx ulong 8) r_re
+  fp2_put_u32 (add (mul out_idx ulong 8) ulong 4) r_im
+end
+
+fn prism_tmp_u32 off ulong to ulong
+  v = ulong get prism_tmp off
+  v = or v (shl (ulong get prism_tmp (add off ulong 1)) ulong 8)
+  v = or v (shl (ulong get prism_tmp (add off ulong 2)) ulong 16)
+  v = or v (shl (ulong get prism_tmp (add off ulong 3)) ulong 24)
+  ret v
+end
+
+fn omh_compute_witness src uint omk_off ulong to void
+  b3_reset
+  b3_update_text omh_dom_chal
+  b3_update_src src (add omk_off ulong 16) ulong 32
+  b3_final
+  for i ulong 16 bound 17
+    put prism_tmp i (get b3_dig i)
+  end
+  z0_re = rem (or (prism_tmp_u32 ulong 0) ulong 1) FP2_P
+  z0_im = rem (or (prism_tmp_u32 ulong 4) ulong 1) FP2_P
+  z1_re = rem (or (prism_tmp_u32 ulong 8) ulong 1) FP2_P
+  z1_im = rem (or (prism_tmp_u32 ulong 12) ulong 1) FP2_P
+  fp2_eval_point src (add omk_off ulong 64) z0_re z0_im ulong 0
+  fp2_eval_point src (add omk_off ulong 64) z1_re z1_im ulong 1
+end
+
+fn omk_verify_gate64 src uint off ulong n ulong to uint
+  if ne n ulong 128
+    ret STATUS_GATE64_REFUSED
+  end
+  if ne (get_src_byte src off) uchar 79
+    ret STATUS_GATE64_REFUSED
+  end
+  if ne (get_src_byte src (add off ulong 1)) uchar 77
+    ret STATUS_GATE64_REFUSED
+  end
+  if ne (get_src_byte src (add off ulong 2)) uchar 75
+    ret STATUS_GATE64_REFUSED
+  end
+  if ne (get_src_byte src (add off ulong 3)) uchar 49
+    ret STATUS_GATE64_REFUSED
+  end
+  if ne (u32_le_src src (add off ulong 4)) uint 1
+    ret STATUS_GATE64_REFUSED
+  end
+  if ne (u32_le_src src (add off ulong 8)) uint 32
+    ret STATUS_GATE64_REFUSED
+  end
+  if eq (u32_le_src src (add off ulong 12)) uint 0
+    ret STATUS_GATE64_REFUSED
+  end
+  depth = ulong 0
+  for k ulong 32 bound 33
+    tok = u16_le_src src (add (add off ulong 64) (mul k ulong 2))
+    if gt tok ulong 1023
+      ret STATUS_GATE64_REFUSED
+    end
+    cls = and tok ulong 3
+    if eq cls ulong 0
+      depth = add depth ulong 1
+    else
+      if eq cls ulong 2
+        if lt depth ulong 2
+          ret STATUS_GATE64_REFUSED
+        end
+        depth = sub depth ulong 1
+      else
+        if lt depth ulong 1
+          ret STATUS_GATE64_REFUSED
+        end
+      end
+    end
+  end
+  if ne depth ulong 1
+    ret STATUS_GATE64_REFUSED
+  end
+  omh_compute_witness src off
+  diff = uchar 0
+  for i ulong 16 bound 17
+    a = get_src_byte src (add (add off ulong 48) i)
+    b = get omh_wit i
+    diff = or diff (xor a b)
+  end
+  if ne diff uchar 0
+    ret STATUS_GATE64_REFUSED
+  end
+  ret STATUS_OK
+end
+
+fn prism_seed_omk src uint total_len ulong to uint
+  if lt total_len ulong 45
+    ret STATUS_BAD_LEN
+  end
+  fmask = u32_le_src src ulong 32
+  if eq fmask uint 0
+    ret STATUS_BAD_LEN
+  end
+  wp = u16_le_src src ulong 36
+  wm = u16_le_src src ulong 38
+  wv = u16_le_src src ulong 40
+  if gt wp ulong 10000
+    ret STATUS_BAD_LEN
+  end
+  if gt wm ulong 10000
+    ret STATUS_BAD_LEN
+  end
+  if gt wv ulong 10000
+    ret STATUS_BAD_LEN
+  end
+  slen = u16_le_src src ulong 42
+  if ne (add ulong 44 slen) total_len
+    ret STATUS_BAD_LEN
+  end
+  if not (utf8_validate_seed src ulong 44 slen)
+    ret STATUS_BAD_UTF8
+  end
+  b3_reset
+  b3_update_text omk_dom_seed
+  b3_update_src src ulong 0 total_len
+  b3_final
+  put rpc_res ulong 0 uchar 79
+  put rpc_res ulong 1 uchar 77
+  put rpc_res ulong 2 uchar 75
+  put rpc_res ulong 3 uchar 49
+  put_u32_res ulong 4 uint 1
+  put_u32_res ulong 8 uint 32
+  put_u32_res ulong 12 fmask
+  for i ulong 32 bound 33
+    put rpc_res (add ulong 16 i) (get b3_dig i)
+  end
+  note Emit 32 Gate-64 stack-sound tokens: 12 pushes, 11 binary ops, 9 unary/motif folds -> final depth=1.
+  for k ulong 32 bound 33
+    hb = ulong get b3_dig (and k ulong 31)
+    cls = ulong 1
+    if lt k ulong 12
+      cls = ulong 0
+    else
+      if lt k ulong 23
+        cls = ulong 2
+      else
+        cls = or ulong 1 (shl (and hb ulong 1) ulong 1)
+      end
+    end
+    tok = or (shl (and hb ulong 255) ulong 2) cls
+    put_u16_res (add ulong 64 (mul k ulong 2)) tok
+  end
+  omh_compute_witness SRC_RES ulong 0
+  for i ulong 16 bound 17
+    put rpc_res (add ulong 48 i) (get omh_wit i)
+  end
+  ret omk_verify_gate64 SRC_RES ulong 0 ulong 128
+end
+
+note ============================================================
+note OP 13: Deterministic OMK01 -> WASM v128 / SM121 / GLB / BWF
+note ============================================================
+
+fn pw_u8 b uchar to void
+  p = get pw_len 0
+  if lt p MAX_BUF
+    put rpc_res p b
+    put pw_len 0 (add p ulong 1)
+  end
+end
+
+fn pw_str txt view uchar * to void
+  n = len txt
+  pw_u8 (uchar n)
+  for i ulong n bound 64
+    pw_u8 (get txt i)
+  end
+end
+
+fn pw_sleb32 v uint to void
+  x = ulong and v uint 2147483647
+  for step ulong 5 bound 6
+    b = and x ulong 127
+    x = shr x ulong 7
+    if lt step ulong 4
+      b = or b ulong 128
+    end
+    pw_u8 (uchar b)
+  end
+end
+
+fn prism_emit_wasm_v128 law_id uint to ulong
+  put pw_len 0 ulong 0
+  note Header: \0asm v1
+  pw_u8 uchar 0
+  pw_u8 uchar 97
+  pw_u8 uchar 115
+  pw_u8 uchar 109
+  pw_u8 uchar 1
+  pw_u8 uchar 0
+  pw_u8 uchar 0
+  pw_u8 uchar 0
+  note Type section (id=1): 2 types -> (i32,i32,i32)->() and ()->(i32)
+  pw_u8 uchar 1
+  pw_u8 uchar 11
+  pw_u8 uchar 2
+  pw_u8 uchar 96
+  pw_u8 uchar 3
+  pw_u8 uchar 127
+  pw_u8 uchar 127
+  pw_u8 uchar 127
+  pw_u8 uchar 0
+  pw_u8 uchar 96
+  pw_u8 uchar 0
+  pw_u8 uchar 1
+  pw_u8 uchar 127
+  note Function section (id=3): fn0=type0, fn1=type1
+  pw_u8 uchar 3
+  pw_u8 uchar 3
+  pw_u8 uchar 2
+  pw_u8 uchar 0
+  pw_u8 uchar 1
+  note Memory section (id=5): 1 memory, min=1 page
+  pw_u8 uchar 5
+  pw_u8 uchar 3
+  pw_u8 uchar 1
+  pw_u8 uchar 0
+  pw_u8 uchar 1
+  note Export section (id=7): memory, prism_step_v128, prism_law_id
+  pw_u8 uchar 7
+  pw_u8 uchar 43
+  pw_u8 uchar 3
+  pw_str exp_p_mem
+  pw_u8 uchar 2
+  pw_u8 uchar 0
+  pw_str exp_p_step
+  pw_u8 uchar 0
+  pw_u8 uchar 0
+  pw_str exp_p_law
+  pw_u8 uchar 0
+  pw_u8 uchar 1
+  note Code section (id=10): 2 bodies
+  note Body 0 (23B): local.get 2; local.get 0; v128.load; local.get 1; v128.load; i32x4.add; v128.store; end
+  note Body 1 (8B): i32.const <5B sleb32>; end
+  pw_u8 uchar 10
+  pw_u8 uchar 34
+  pw_u8 uchar 2
+  pw_u8 uchar 23
+  pw_u8 uchar 0
+  pw_u8 uchar 32
+  pw_u8 uchar 2
+  pw_u8 uchar 32
+  pw_u8 uchar 0
+  pw_u8 uchar 253
+  pw_u8 uchar 0
+  pw_u8 uchar 4
+  pw_u8 uchar 0
+  pw_u8 uchar 32
+  pw_u8 uchar 1
+  pw_u8 uchar 253
+  pw_u8 uchar 0
+  pw_u8 uchar 4
+  pw_u8 uchar 0
+  pw_u8 uchar 253
+  pw_u8 uchar 174
+  pw_u8 uchar 1
+  pw_u8 uchar 253
+  pw_u8 uchar 11
+  pw_u8 uchar 4
+  pw_u8 uchar 0
+  pw_u8 uchar 11
+  pw_u8 uchar 8
+  pw_u8 uchar 0
+  pw_u8 uchar 65
+  pw_sleb32 law_id
+  pw_u8 uchar 11
+  ret get pw_len 0
+end
+
+fn prism_emit_sm121 src uint omk_off ulong to ulong
+  put rpc_res ulong 0 uchar 83
+  put rpc_res ulong 1 uchar 77
+  put rpc_res ulong 2 uchar 50
+  put rpc_res ulong 3 uchar 49
+  put_u32_res ulong 4 uint 121
+  for i ulong 32 bound 33
+    put rpc_res (add ulong 8 i) (get_src_byte src (add (add omk_off ulong 16) i))
+  end
+  for k ulong 6 bound 7
+    tok = u16_le_src src (add (add omk_off ulong 64) (mul k ulong 2))
+    w = or (shl (uint tok) uint 16) (add uint 49152 (uint k))
+    put_u32_res (add ulong 40 (mul k ulong 4)) w
+  end
+  ret ulong 64
+end
+
+fn prism_emit_glb src uint omk_off ulong to ulong
+  jlen = len txt_glb_json
+  blen = ulong 48
+  tot = add (add ulong 12 (add ulong 8 jlen)) (add ulong 8 blen)
+  put_u32_res ulong 0 GLB_MAGIC
+  put_u32_res ulong 4 uint 2
+  put_u32_res ulong 8 (uint tot)
+  put_u32_res ulong 12 (uint jlen)
+  put_u32_res ulong 16 GLB_CHUNK_JSON
+  for i ulong jlen bound 128
+    put rpc_res (add ulong 20 i) (get txt_glb_json i)
+  end
+  boff = add ulong 20 jlen
+  put_u32_res boff (uint blen)
+  put_u32_res (add boff ulong 4) GLB_CHUNK_BIN
+  for i ulong blen bound 49
+    b = get_src_byte src (add (add omk_off ulong 64) i)
+    put rpc_res (add (add boff ulong 8) i) b
+  end
+  ret tot
+end
+
+fn prism_emit_bwf src uint omk_off ulong to ulong
+  dlen = ulong 320
+  put rpc_res ulong 0 uchar 82
+  put rpc_res ulong 1 uchar 73
+  put rpc_res ulong 2 uchar 70
+  put rpc_res ulong 3 uchar 70
+  put_u32_res ulong 4 (uint add ulong 36 dlen)
+  put rpc_res ulong 8 uchar 87
+  put rpc_res ulong 9 uchar 65
+  put rpc_res ulong 10 uchar 86
+  put rpc_res ulong 11 uchar 69
+  put rpc_res ulong 12 uchar 102
+  put rpc_res ulong 13 uchar 109
+  put rpc_res ulong 14 uchar 116
+  put rpc_res ulong 15 uchar 32
+  put_u32_res ulong 16 uint 16
+  put_u16_res ulong 20 ulong 1
+  put_u16_res ulong 22 ulong 1
+  put_u32_res ulong 24 uint 16000
+  put_u32_res ulong 28 uint 32000
+  put_u16_res ulong 32 ulong 2
+  put_u16_res ulong 34 ulong 16
+  put rpc_res ulong 36 uchar 100
+  put rpc_res ulong 37 uchar 97
+  put rpc_res ulong 38 uchar 116
+  put rpc_res ulong 39 uchar 97
+  put_u32_res ulong 40 (uint dlen)
+  for s ulong 160 bound 161
+    tok = u16_le_src src (add (add omk_off ulong 64) (mul (and s ulong 31) ulong 2))
+    smp = and (mul (add s ulong 1) (add tok ulong 17)) ulong 65535
+    put_u16_res (add ulong 44 (mul s ulong 2)) smp
+  end
+  ret add ulong 44 dlen
+end
+
+fn omk_to_prism src uint total_len ulong to ulong
+  if ne total_len ulong 132
+    ret ulong 0
+  end
+  tgt = u32_le_src src ulong 0
+  if ne (omk_verify_gate64 src ulong 4 ulong 128) STATUS_OK
+    ret ulong 0
+  end
+  if eq tgt PRISM_TGT_WASM_V128
+    law_id = u32_le_src src ulong 20
+    ret prism_emit_wasm_v128 law_id
+  end
+  if eq tgt PRISM_TGT_GB10_SM121
+    ret prism_emit_sm121 src ulong 4
+  end
+  if eq tgt PRISM_TGT_GLB_MESH
+    ret prism_emit_glb src ulong 4
+  end
+  if eq tgt PRISM_TGT_BWF_SYNTH
+    ret prism_emit_bwf src ulong 4
+  end
+  ret ulong 0
+end
+
+note ============================================================
+note OP 14: Prism Bundle -> Holo v6 BLAKE3 + UORC + STCH 2-of-3
+note ============================================================
+
+fn prism_seal_stch total_len ulong to ulong
+  if lt total_len ulong 60
+    ret ulong 0
+  end
+  wlen = ulong u32_le_src SRC_IN ulong 0
+  glen = ulong u32_le_src SRC_IN ulong 4
+  if lt wlen ulong 8
+    ret ulong 0
+  end
+  if lt glen ulong 28
+    ret ulong 0
+  end
+  if ne (add (add ulong 24 wlen) glen) total_len
+    ret ulong 0
+  end
+  if gt total_len ulong 16000
+    ret ulong 0
+  end
+  if ne (get rpc_in ulong 24) uchar 0
+    ret ulong 0
+  end
+  if ne (get rpc_in ulong 25) uchar 97
+    ret ulong 0
+  end
+  if ne (get rpc_in ulong 26) uchar 115
+    ret ulong 0
+  end
+  if ne (get rpc_in ulong 27) uchar 109
+    ret ulong 0
+  end
+  goff = add ulong 24 wlen
+  for i ulong glen bound 16001
+    put aux_buf i (get rpc_in (add goff i))
+  end
+  if ne (glb_verify SRC_AUX glen) STATUS_OK
+    ret ulong 0
+  end
+  note 1. Holo v6 BLAKE3 Merkle root over (wasm, glb, omh_witness)
+  holo_hash_leaf SRC_IN ulong 24 wlen ulong 0
+  holo_hash_leaf SRC_IN goff glen ulong 1
+  holo_hash_leaf SRC_IN ulong 8 ulong 16 ulong 2
+  holo_reduce_merkle ulong 3
+  for i ulong 32 bound 33
+    put prism_root i (get b3_dig i)
+  end
+  note 2. Build and verify 2-frame UORC SHA-256 chain over (wasm, glb)
+  for i ulong wlen bound 16001
+    put rpc_res i (get rpc_in (add ulong 24 i))
+  end
+  upos = uorc_pack_frame_aux ulong 0 uchar 0 wlen
+  for i ulong glen bound 16001
+    put rpc_res i (get rpc_in (add goff i))
+  end
+  upos = uorc_pack_frame_aux upos uchar 1 glen
+  if ne (uorc_verify_stream SRC_AUX upos) STATUS_OK
+    ret ulong 0
+  end
+  sha256_hash_src SRC_AUX ulong 0 upos
+  for i ulong 32 bound 33
+    put prism_uorc i (get sha_dig i)
+  end
+  note 3. Pack sealed Prism envelope into rpc_in and STCH 2-of-3 encode
+  for i ulong total_len bound 16001
+    put aux_buf i (get rpc_in i)
+  end
+  put rpc_in ulong 0 uchar 80
+  put rpc_in ulong 1 uchar 82
+  put rpc_in ulong 2 uchar 83
+  put rpc_in ulong 3 uchar 77
+  for i ulong 32 bound 33
+    put rpc_in (add ulong 4 i) (get prism_root i)
+    put rpc_in (add ulong 36 i) (get prism_uorc i)
+  end
+  for i ulong total_len bound 16001
+    put rpc_in (add ulong 68 i) (get aux_buf i)
+  end
+  slen = stch_encode_in (add ulong 68 total_len)
+  if eq slen ulong 0
+    ret ulong 0
+  end
+  for i ulong slen bound 33000
+    put aux_buf i (get rpc_res i)
+  end
+  for i ulong 32 bound 33
+    put rpc_res i (get prism_root i)
+    put rpc_res (add ulong 32 i) (get prism_uorc i)
+  end
+  for i ulong slen bound 33000
+    put rpc_res (add ulong 64 i) (get aux_buf i)
+  end
+  ret add ulong 64 slen
+end
+
+note ============================================================
+note Self-Tests & R5 Refusal Vectors for OP 11..14
+note ============================================================
+
+fn build_stitch_frame_in issued_ms ulong now_ms ulong aud view uchar * tl view uchar * to ulong
+  put_u64_in ulong 0 issued_ms
+  put_u64_in ulong 8 now_ms
+  put_u32_in ulong 16 (uint len aud)
+  put_u32_in ulong 20 (uint len tl)
+  put_u32_in ulong 24 (uint len prism_agent_id)
+  put_u32_in ulong 28 (uint len prism_maint_id)
+  pos = ulong 64
+  for i ulong (len aud) bound 64
+    put rpc_in pos (get aud i)
+    pos = add pos ulong 1
+  end
+  for i ulong (len tl) bound 64
+    put rpc_in pos (get tl i)
+    pos = add pos ulong 1
+  end
+  for i ulong (len prism_agent_id) bound 64
+    put rpc_in pos (get prism_agent_id i)
+    pos = add pos ulong 1
+  end
+  for i ulong (len prism_maint_id) bound 64
+    put rpc_in pos (get prism_maint_id i)
+    pos = add pos ulong 1
+  end
+  stitch_compute_tag SRC_IN pos
+  for i ulong 32 bound 33
+    put rpc_in (add ulong 32 i) (get b3_dig i)
+  end
+  ret pos
+end
+
+fn test_stitch_admit to ulong
+  tlen = build_stitch_frame_in ulong 1000000 ulong 1045000 stch_local_aud tool_synth
+  if ne (stitch_admit SRC_IN tlen) STATUS_OK
+    ret ulong 0
+  end
+  h = fold_fnv_src FNV_OFFSET SRC_RES ulong 0 ulong 32
+  note R5 Refusal 1: stale window (> 60000 ms)
+  tlen = build_stitch_frame_in ulong 1000000 ulong 1060001 stch_local_aud tool_synth
+  if ne (stitch_admit SRC_IN tlen) STATUS_WINDOW_EXPIRED
+    ret ulong 0
+  end
+  note R5 Refusal 2: wrong audience
+  tlen = build_stitch_frame_in ulong 1000000 ulong 1010000 stch_bad_aud tool_synth
+  if ne (stitch_admit SRC_IN tlen) STATUS_AUDIENCE_REFUSED
+    ret ulong 0
+  end
+  note R5 Refusal 3: unlisted tool
+  tlen = build_stitch_frame_in ulong 1000000 ulong 1010000 stch_local_aud tool_bad
+  if ne (stitch_admit SRC_IN tlen) STATUS_UNLISTED_TOOL
+    ret ulong 0
+  end
+  note R5 Refusal 4: tampered auth tag
+  tlen = build_stitch_frame_in ulong 1000000 ulong 1010000 stch_local_aud tool_route
+  put rpc_in ulong 40 (xor (get rpc_in ulong 40) uchar 1)
+  if ne (stitch_admit SRC_IN tlen) STATUS_VERIFY_FAIL
+    ret ulong 0
+  end
+  ret h
+end
+
+fn test_prism_seed_and_compile to ulong
+  for i ulong 32 bound 33
+    put rpc_in i (uchar and (add (mul i ulong 11) ulong 61) ulong 255)
+  end
+  put_u32_in ulong 32 uint 15
+  put_u16_in ulong 36 ulong 4000
+  put_u16_in ulong 38 ulong 3500
+  put_u16_in ulong 40 ulong 2500
+  slen = len prism_seed_ok
+  put_u16_in ulong 42 slen
+  for i ulong slen bound 64
+    put rpc_in (add ulong 44 i) (get prism_seed_ok i)
+  end
+  if ne (prism_seed_omk SRC_IN (add ulong 44 slen)) STATUS_OK
+    ret ulong 0
+  end
+  for i ulong 128 bound 129
+    put omk_buf i (get rpc_res i)
+  end
+  h = fold_fnv_src FNV_OFFSET SRC_RES ulong 0 ulong 128
+  note R5 UTF-8 refusals: surrogate (0xED 0xA0 0x80), overlong (0xC0 0xAF), nonchar (U+FFFF), C0 control
+  put_u16_in ulong 42 ulong 3
+  put rpc_in ulong 44 uchar 237
+  put rpc_in ulong 45 uchar 160
+  put rpc_in ulong 46 uchar 128
+  if ne (prism_seed_omk SRC_IN ulong 47) STATUS_BAD_UTF8
+    ret ulong 0
+  end
+  put_u16_in ulong 42 ulong 2
+  put rpc_in ulong 44 uchar 192
+  put rpc_in ulong 45 uchar 175
+  if ne (prism_seed_omk SRC_IN ulong 46) STATUS_BAD_UTF8
+    ret ulong 0
+  end
+  put_u16_in ulong 42 ulong 3
+  put rpc_in ulong 44 uchar 239
+  put rpc_in ulong 45 uchar 191
+  put rpc_in ulong 46 uchar 191
+  if ne (prism_seed_omk SRC_IN ulong 47) STATUS_BAD_UTF8
+    ret ulong 0
+  end
+  put_u16_in ulong 42 ulong 1
+  put rpc_in ulong 44 uchar 7
+  if ne (prism_seed_omk SRC_IN ulong 45) STATUS_BAD_UTF8
+    ret ulong 0
+  end
+  note Compile verified OMK01 to all 4 targets: WASM_V128, GB10_SM121, GLB_MESH, BWF_SYNTH
+  for i ulong 128 bound 129
+    put rpc_in (add ulong 4 i) (get omk_buf i)
+  end
+  put_u32_in ulong 0 PRISM_TGT_WASM_V128
+  wlen = omk_to_prism SRC_IN ulong 132
+  if lt wlen ulong 80
+    ret ulong 0
+  end
+  h = fold_fnv_src h SRC_RES ulong 0 wlen
+  put_u32_in ulong 0 PRISM_TGT_GB10_SM121
+  mlen = omk_to_prism SRC_IN ulong 132
+  if ne mlen ulong 64
+    ret ulong 0
+  end
+  h = fold_fnv_src h SRC_RES ulong 0 mlen
+  put_u32_in ulong 0 PRISM_TGT_GLB_MESH
+  glen = omk_to_prism SRC_IN ulong 132
+  if ne (glb_verify SRC_RES glen) STATUS_OK
+    ret ulong 0
+  end
+  h = fold_fnv_src h SRC_RES ulong 0 glen
+  put_u32_in ulong 0 PRISM_TGT_BWF_SYNTH
+  blen = omk_to_prism SRC_IN ulong 132
+  if ne blen ulong 364
+    ret ulong 0
+  end
+  h = fold_fnv_src h SRC_RES ulong 0 blen
+  note R5 Gate 64 refusal: 1-bit flip in OMH01 witness
+  put rpc_in ulong 56 (xor (get rpc_in ulong 56) uchar 1)
+  put_u32_in ulong 0 PRISM_TGT_WASM_V128
+  if ne (omk_to_prism SRC_IN ulong 132) ulong 0
+    ret ulong 0
+  end
+  ret h
+end
+
+fn test_prism_seal_stch to ulong
+  note Compile WASM + GLB from omk_buf, then seal via OP 14 (Holo v6 + UORC + STCH 2-of-3)
+  for i ulong 128 bound 129
+    put rpc_in (add ulong 4 i) (get omk_buf i)
+  end
+  put_u32_in ulong 0 PRISM_TGT_WASM_V128
+  wlen = omk_to_prism SRC_IN ulong 132
+  for i ulong wlen bound 512
+    put prism_tmp (add ulong 32 i) (get rpc_res i)
+  end
+  put_u32_in ulong 0 PRISM_TGT_GLB_MESH
+  glen = omk_to_prism SRC_IN ulong 132
+  put_u32_in ulong 0 (uint wlen)
+  put_u32_in ulong 4 (uint glen)
+  for i ulong 16 bound 17
+    put rpc_in (add ulong 8 i) (get omk_buf (add ulong 48 i))
+  end
+  for i ulong wlen bound 512
+    put rpc_in (add ulong 24 i) (get prism_tmp (add ulong 32 i))
+  end
+  for i ulong glen bound 512
+    put rpc_in (add (add ulong 24 wlen) i) (get rpc_res i)
+  end
+  tot = prism_seal_stch (add (add ulong 24 wlen) glen)
+  if lt tot ulong 300
+    ret ulong 0
+  end
+  ret fold_fnv_src FNV_OFFSET SRC_RES ulong 0 tot
+end
+
 fn append_hex64 pos ulong val ulong to ulong
   cur = pos
   for i ulong 16 bound 17
@@ -2111,6 +3116,21 @@ fn run_self_test to int
   h = test_holo_codec
   if eq h ulong 0
     ret 6
+  end
+  acc = mul (xor acc h) FNV_PRIME
+  h = test_stitch_admit
+  if eq h ulong 0
+    ret 7
+  end
+  acc = mul (xor acc h) FNV_PRIME
+  h = test_prism_seed_and_compile
+  if eq h ulong 0
+    ret 8
+  end
+  acc = mul (xor acc h) FNV_PRIME
+  h = test_prism_seal_stch
+  if eq h ulong 0
+    ret 9
   end
   acc = mul (xor acc h) FNV_PRIME
   pos = ulong 0
@@ -2247,6 +3267,55 @@ fn handle_frame to int
       w = wr_all_res ulong 32
     else
       send_hdr st uint 0
+    end
+    ret 0
+  end
+  if eq op OP_STITCH_ADMIT
+    st = stitch_admit SRC_IN plen
+    if eq st STATUS_OK
+      send_hdr STATUS_OK uint 32
+      w = wr_all_res ulong 32
+    else
+      send_hdr st uint 0
+    end
+    ret 0
+  end
+  if eq op OP_PRISM_SEED_OMK
+    st = prism_seed_omk SRC_IN plen
+    if eq st STATUS_OK
+      send_hdr STATUS_OK uint 128
+      w = wr_all_res ulong 128
+    else
+      send_hdr st uint 0
+    end
+    ret 0
+  end
+  if eq op OP_OMK_TO_PRISM
+    if ne plen ulong 132
+      send_hdr STATUS_BAD_LEN uint 0
+      ret 0
+    end
+    st = omk_verify_gate64 SRC_IN ulong 4 ulong 128
+    if ne st STATUS_OK
+      send_hdr st uint 0
+      ret 0
+    end
+    elen = omk_to_prism SRC_IN plen
+    if eq elen ulong 0
+      send_hdr STATUS_UNKNOWN_OP uint 0
+    else
+      send_hdr STATUS_OK (uint elen)
+      w = wr_all_res elen
+    end
+    ret 0
+  end
+  if eq op OP_PRISM_SEAL_STCH
+    elen = prism_seal_stch plen
+    if eq elen ulong 0
+      send_hdr STATUS_VERIFY_FAIL uint 0
+    else
+      send_hdr STATUS_OK (uint elen)
+      w = wr_all_res elen
     end
     ret 0
   end

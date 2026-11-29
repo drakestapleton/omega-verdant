@@ -122,6 +122,77 @@ if command -v node >/dev/null 2>&1; then
 fi
 rm -f "$WASM_GOOD" "$WASM_BAD"
 
+# 6b. Live VOMC OP 11..14 RPC verification (Seed -> OMK01 -> WASM v128 WebAssembly.validate + GLB + STCH 2-of-3 + R5 refusals)
+if command -v node >/dev/null 2>&1; then
+  node -e '
+    const { execFileSync } = require("child_process");
+    const MAGIC = 0x564f4d43;
+    function frame(op, payload) {
+      const hdr = Buffer.alloc(12);
+      hdr.writeUInt32LE(MAGIC, 0);
+      hdr.writeUInt32LE(op, 4);
+      hdr.writeUInt32LE(payload.length, 8);
+      return Buffer.concat([hdr, payload]);
+    }
+    function parseFrames(buf) {
+      const res = [];
+      let off = 0;
+      while (off + 12 <= buf.length) {
+        const m = buf.readUInt32LE(off);
+        const st = buf.readUInt32LE(off + 4);
+        const ln = buf.readUInt32LE(off + 8);
+        if (m !== MAGIC) throw new Error("bad VOMC reply magic");
+        res.push({ status: st, body: buf.subarray(off + 12, off + 12 + ln) });
+        off += 12 + ln;
+      }
+      return res;
+    }
+    const seed = Buffer.from("omega-verdant-prism-seed-v1", "utf8");
+    const seedReq = Buffer.alloc(44 + seed.length);
+    for (let i = 0; i < 32; i++) seedReq[i] = (i * 13 + 7) & 255;
+    seedReq.writeUInt32LE(0x0f, 32);
+    seedReq.writeUInt16LE(4000, 36);
+    seedReq.writeUInt16LE(3500, 38);
+    seedReq.writeUInt16LE(2500, 40);
+    seedReq.writeUInt16LE(seed.length, 42);
+    seed.copy(seedReq, 44);
+    const badUtf8Req = Buffer.alloc(44 + 3);
+    seedReq.copy(badUtf8Req, 0, 0, 42);
+    badUtf8Req.writeUInt16LE(3, 42);
+    badUtf8Req[44] = 0xed; badUtf8Req[45] = 0xa0; badUtf8Req[46] = 0x80; // UTF-16 surrogate
+    const r1 = parseFrames(execFileSync("./om/bin/omega-codecs", { input: Buffer.concat([frame(12, seedReq), frame(12, badUtf8Req)]) }));
+    if (r1[0].status !== 0 || r1[0].body.length !== 128) throw new Error("OP 12 seed failed");
+    if (r1[1].status !== 13) throw new Error("OP 12 bad UTF-8 expected status 13, got " + r1[1].status);
+    const omk = r1[0].body;
+    const mkTarget = (t, buf) => { const b = Buffer.alloc(4 + buf.length); b.writeUInt32LE(t, 0); buf.copy(b, 4); return b; };
+    const omkBad = Buffer.from(omk); omkBad[50] ^= 1; // 1-bit OMH01 witness flip
+    const r2 = parseFrames(execFileSync("./om/bin/omega-codecs", {
+      input: Buffer.concat([frame(13, mkTarget(0, omk)), frame(13, mkTarget(2, omk)), frame(13, mkTarget(0, omkBad))])
+    }));
+    if (r2[0].status !== 0 || !WebAssembly.validate(r2[0].body)) throw new Error("OP 13 WASM v128 invalid");
+    if (r2[1].status !== 0 || r2[1].body.subarray(0, 4).toString("ascii") !== "glTF") throw new Error("OP 13 GLB invalid");
+    if (r2[2].status !== 14) throw new Error("OP 13 tampered OMH expected status 14, got " + r2[2].status);
+    const inst = new WebAssembly.Instance(new WebAssembly.Module(r2[0].body));
+    const mem = new Int32Array(inst.exports.memory.buffer);
+    mem.set([100, 200, 300, 400], 0);
+    mem.set([11, 22, 33, 44], 4);
+    inst.exports.prism_step_v128(0, 16, 32);
+    const got = Array.from(mem.slice(8, 12));
+    if (JSON.stringify(got) !== "[111,222,333,444]") throw new Error("OP 13 prism_step_v128 mismatch: " + got);
+    const lawId = inst.exports.prism_law_id();
+    const wasm = r2[0].body, glb = r2[1].body;
+    const sealReq = Buffer.alloc(24 + wasm.length + glb.length);
+    sealReq.writeUInt32LE(wasm.length, 0);
+    sealReq.writeUInt32LE(glb.length, 4);
+    omk.copy(sealReq, 8, 48, 64);
+    wasm.copy(sealReq, 24);
+    glb.copy(sealReq, 24 + wasm.length);
+    const r3 = parseFrames(execFileSync("./om/bin/omega-codecs", { input: frame(14, sealReq) }));
+    if (r3[0].status !== 0 || r3[0].body.length < 300) throw new Error("OP 14 seal failed");
+    console.log("PASS vomc_prism_rpc_verify (wasm=" + wasm.length + "B, glb=" + glb.length + "B, stch_bundle=" + r3[0].body.length + "B, law_id=" + lawId + ", r5_refusals=13,14)");
+  '
+fi
+
 # 7. Web frontend syntax & zero-external-URL check
 if command -v node >/dev/null 2>&1; then
   node --check web/webgl2.mjs && node --check web/studio.mjs
