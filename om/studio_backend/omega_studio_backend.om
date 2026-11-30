@@ -553,12 +553,12 @@ text t_k_width "\"width\""
 text t_k_height "\"height\""
 text t_k_angle "\"angle\""
 
-text t_routes "/api/health|/api/omega/health|/api/omega/mtp4|/api/omega/ollmck03|/api/omega/route-prompt|/api/omega/uhd|/api/omega/mesh|/api/omega/world|/api/omega/cartridge|/api/omega/aqm|/api/omega/vram|/api/omega/vtk|/api/omega/codecs|/api/omega/wasm/v128|/api/omega/raster-tile"
+text t_routes "/api/health|/api/omega/health|/api/omega/mtp4|/api/omega/ollmck03|/api/omega/route-prompt|/api/omega/uhd|/api/omega/mesh|/api/omega/world|/api/omega/cartridge|/api/omega/aqm|/api/omega/vram|/api/omega/vtk|/api/omega/codecs|/api/omega/wasm/v128|/api/omega/raster-tile|/api/omega/vq05|/api/omega/vq05/health"
 text t_mounts "/try|/templates/browser-3d-starter|/starter|/frame/backdrops|/site|/studio/|/studio/index.html|index.html"
 text t_body_close "</body>"
 text t_bridge_tag "  <script type=\"module\" src=\"./omega-backend-bridge.mjs\"></script>\n</body>"
 
-text t_bins "/verdant-llm-worker|/verdant-uhd-pbr|/verdant-mesh|/verdant-world|/verdant-cartridge|/omega-aqm|/omega-vram|/omega-vtk|/omega-codecs|/omega-irwasm-v128"
+text t_bins "/verdant-llm-worker|/verdant-uhd-pbr|/verdant-mesh|/verdant-world|/verdant-cartridge|/omega-aqm|/omega-vram|/omega-vtk|/omega-codecs|/omega-irwasm-v128|/verdant-vq05-engine"
 text t_arg_st " --selftest </dev/null 2>&1"
 text t_arg_r2 " </dev/null 2>&1"
 text t_def_prompt "T-002 "
@@ -567,12 +567,15 @@ text t_bools "true|false"
 text t_api_h "{\"ok\":true,\"service\":\"verdant-studio-pure-om2\",\"engine\":\"omega-verdant\",\"zero_node\":true}\n"
 text t_errs "{\"ok\":false,\"code\":400,\"error\":\"bad_request\"}\n|{\"ok\":false,\"code\":403,\"error\":\"forbidden\"}\n|{\"ok\":false,\"code\":404,\"error\":\"not_found\"}\n|{\"ok\":false,\"code\":405,\"error\":\"method_not_allowed\"}\n|{\"ok\":false,\"code\":500,\"error\":\"execution_failed\"}\n"
 
-text t_organs "M5 MTP-4 + Omegese World Droids|OLLMCK03 Looped-Core (4 parallel workers x 8 tokens)|M6 Textured 4x4 PBR Atlas + 64-Tri Meshlets|M7 OMTN01 Keyed Auth + STCH2 4-of-8 RS|M8 Lean-4 Q32.32 CCD + XPBD + WattCBF < 80W|M9 OMEGA-MEMO Forking + Zero-RAM PE Cartridge|M3 AQM 256-Qubit Stabilizer + Z[zeta_8]|M2 vRAM 4 KiB Lossless Page Codec|M1 VTK Quantized Tensor Kernels (Q4_K/Q6_K/Q8_0)|M4 Pure-OM Binary Container & Media Codecs"
+text t_organs "M5 MTP-4 + Omegese World Droids|OLLMCK03 Looped-Core (4 parallel workers x 8 tokens)|M6 Textured 4x4 PBR Atlas + 64-Tri Meshlets|M7 OMTN01 Keyed Auth + STCH2 4-of-8 RS|M8 Lean-4 Q32.32 CCD + XPBD + WattCBF < 80W|M9 OMEGA-MEMO Forking + Zero-RAM PE Cartridge|M3 AQM 256-Qubit Stabilizer + Z[zeta_8]|M2 vRAM 4 KiB Lossless Page Codec|M1 VTK Quantized Tensor Kernels (Q4_K/Q6_K/Q8_0)|M4 Pure-OM Binary Container & Media Codecs|M10 OMZ-VQ05-S64 0.625 bpw Sub-1-Bit 27B Tensor Core Engine"
 text t_kws "tile|raster|pbr|regatta|sunspire|citadel|aethel|sanctuary|neon|aqm|qubit|vram|physics|stitch|fork|explore|seed"
 text t_slugs "focus-landmark|toggle-tile-raster|load-sunspire-regatta|load-aethelgard-citadel|load-sky-sanctuary|load-neon-spire|run-aqm-benchmark|run-vram-benchmark|run-stability-audit|run-stitch-shard|fork-world-memo|possess-explorer|mutate-world-seed"
 text t_sums "Routed via Pure-OM OLLMCK03 4-worker Looped-Core + MTP-4.|Pure-OM 16x16 tile PBR software rasterizer activated via Omega Helix.|Loaded Sunspire Regatta via Pure-OM scene backend.|Loaded Aethelgard Citadel via Pure-OM scene backend.|Loaded Sky Sanctuary via Pure-OM scene backend.|Loaded Neon Spire via Pure-OM scene backend.|Executed Pure-OM 256-qubit AQM Clifford stabilizer verification.|Executed Pure-OM 4 KiB vRAM lossless page codec benchmark.|Executed Lean-4 Q32.32 CCD + XPBD + WattCBF stability audit.|Executed Pure-OM OMTN01 + STCH2 4-of-8 Reed-Solomon sharding.|Executed Pure-OM OMEGA-MEMO counterfactual world fork.|Switched to explorer possession camera on Pure-OM physics step.|Advanced deterministic Pure-OM world seed."
 
-text t_jh_keys "{\"ok\":true,\"backend\":\"pure-om-2\",\"engine\":\"omega-verdant\",\"zero_node\":true,\"zero_rust_server\":true,\"workers\":|,\"binaries\":{\"llm\":|,\"ollmck03\":|,\"uhd\":|,\"mesh\":|,\"world\":|,\"cartridge\":|,\"aqm\":|,\"vram\":|,\"vtk\":|,\"codecs\":|,\"wasm_v128\":|}}\n"
+text t_jh_keys "{\"ok\":true,\"backend\":\"pure-om-2\",\"engine\":\"omega-verdant\",\"zero_node\":true,\"zero_rust_server\":true,\"workers\":|,\"binaries\":{\"llm\":|,\"ollmck03\":|,\"uhd\":|,\"mesh\":|,\"world\":|,\"cartridge\":|,\"aqm\":|,\"vram\":|,\"vtk\":|,\"codecs\":|,\"wasm_v128\":|,\"vq05\":|}}\n"
+text t_vq05_disp "GET /dispatch?p="
+text t_vq05_ver " HTTP/1.1"
+text t_vq05_hlth "GET /health HTTP/1.1"
 text t_jfrag "{\"ok\":true,\"backend\":\"pure-om-2\",\"organ\":\"|\",\"elapsed_us\":|,\"stdout\":\"|\"}\n|\",\"prompt\":\"|,\"workers\":4,\"tokens_per_worker\":8,\"droids\":|}\n|{\"ok\":true,\"backend\":\"pure-om-2\",\"slug\":\"|\",\"scoreMilli\":964,\"rawLogit\":4820,\"summary\":\"|,\"ollmck03_workers\":4,\"droids\":|[]|[|,|{\"seed\":|,\"tokens\":8,\"bytes\":|,\"preview\":\"|\"}|]"
 
 text t_ban1 "OMEGA_STUDIO_PURE_OM2_BACKEND listening on http://127.0.0.1:"
@@ -582,6 +585,7 @@ text t_st_bad "OMEGA_STUDIO_BACKEND_SELFTEST FAIL\n"
 text t_st_q1 "GET /api/omega/health HTTP/1.1"
 text t_st_q2 "GET /../etc/passwd HTTP/1.1"
 text t_st_q3 "GET /api/omega/wasm/v128 HTTP/1.1"
+text t_st_q4 "GET /api/omega/vq05/health HTTP/1.1"
 text t_st_host "Host: 127.0.0.1"
 text t_st_conn "Connection: close"
 text t_ok_200 "200 OK"
@@ -1198,6 +1202,9 @@ fn body_has_kw idx ulong to bool
     ret false
   end
   lim = add (sub bl kn) ulong 1
+  if gt lim ulong 4095
+    lim = ulong 4095
+  end
   i = ulong 0
   while lt i lim bound 4096
     ok = true
@@ -1217,18 +1224,26 @@ end
 
 fn parse_u64_at start ulong endp ulong def_v ulong to ulong
   p = start
-  while lt p endp bound 32
+  s_end = add start ulong 31
+  if gt s_end endp
+    s_end = endp
+  end
+  while lt p s_end bound 32
     c = get g_req p
     if and ge c uchar 48 le c uchar 57
       break
     end
     p = add p ulong 1
   end
-  if ge p endp
+  if ge p s_end
     ret def_v
   end
   val = ulong 0
-  while lt p endp bound 16
+  d_end = add p ulong 15
+  if gt d_end endp
+    d_end = endp
+  end
+  while lt p d_end bound 16
     c = get g_req p
     if or lt c uchar 48 gt c uchar 57
       break
@@ -1247,6 +1262,9 @@ fn body_find_u64 key view uchar * def_v ulong to ulong
     ret def_v
   end
   lim = sub bl kn
+  if gt lim ulong 4095
+    lim = ulong 4095
+  end
   i = ulong 0
   while lt i lim bound 4096
     ok = true
@@ -1266,7 +1284,11 @@ end
 
 fn extract_quoted_at start ulong endp ulong to void
   p = start
-  while lt p endp bound 32
+  s_end = add start ulong 31
+  if gt s_end endp
+    s_end = endp
+  end
+  while lt p s_end bound 32
     if eq (get g_req p) uchar 34
       p = add p ulong 1
       break
@@ -1274,7 +1296,11 @@ fn extract_quoted_at start ulong endp ulong to void
     p = add p ulong 1
   end
   s0 = p
-  while lt p endp bound 256
+  q_end = add s0 ulong 255
+  if gt q_end endp
+    q_end = endp
+  end
+  while lt p q_end bound 256
     if eq (get g_req p) uchar 34
       break
     end
@@ -1296,6 +1322,9 @@ fn extract_prompt to void
     ret
   end
   lim = sub bl kn
+  if gt lim ulong 4095
+    lim = ulong 4095
+  end
   i = ulong 0
   while lt i lim bound 4096
     ok = true
@@ -1395,7 +1424,103 @@ fn handle_omega_health fd int head_only bool to void
   rb_tok t_jh_keys ulong 11
   rb_bool (check_ombin_exists ulong 9)
   rb_tok t_jh_keys ulong 12
+  rb_bool (check_ombin_exists ulong 10)
+  rb_tok t_jh_keys ulong 13
   send_http fd ulong 0 ulong 4 head_only
+end
+
+fn find_crlf2_in_io n ulong to long
+  if lt n ulong 4
+    ret long -1
+  end
+  lim = sub n ulong 3
+  i = ulong 0
+  while lt i lim bound 8192
+    if eq (get g_io i) uchar 13
+      if eq (get g_io (add i ulong 1)) uchar 10
+        if eq (get g_io (add i ulong 2)) uchar 13
+          if eq (get g_io (add i ulong 3)) uchar 10
+            ret long (add i ulong 4)
+          end
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  ret long -1
+end
+
+fn hb_vq05_req do_dispatch bool to void
+  hb_reset
+  if do_dispatch
+    hb_str t_vq05_disp
+    extract_prompt
+    po = get g_st ulong 8
+    pl = get g_st ulong 9
+    if gt pl ulong 48
+      pl = ulong 48
+    end
+    for i ulong pl bound 48
+      c = get g_req (add po i)
+      if and ge c uchar 48 le c uchar 122
+        if and ne c uchar 63 ne c uchar 38
+          hb_ch c
+        end
+      end
+    end
+    hb_str t_vq05_ver
+  else
+    hb_str t_vq05_hlth
+  end
+  hb_crlf
+  hb_str t_st_host
+  hb_crlf
+  hb_str t_st_conn
+  hb_crlf
+  hb_crlf
+end
+
+fn proxy_vq05_gb10 fd int do_dispatch bool head_only bool to bool
+  cfd = os_connect_loopback ulong 18775
+  if lt cfd long 0
+    ret false
+  end
+  hb_vq05_req do_dispatch
+  net_send_hdr (int cfd)
+  tot = ulong 0
+  while lt tot ulong 8192 bound 128
+    r = os_net_read_io (int cfd) tot (sub ulong 8192 tot)
+    if le r long 0
+      break
+    end
+    tot = add tot (ulong r)
+  end
+  os_close (int cfd)
+  boff = find_crlf2_in_io tot
+  if lt boff long 0
+    ret false
+  end
+  bu = ulong boff
+  if ge bu tot
+    ret false
+  end
+  if ne (get g_io bu) uchar 123
+    ret false
+  end
+  blen = sub tot bu
+  rb_reset
+  for j ulong blen bound 8192
+    rb_ch (get g_io (add bu j))
+  end
+  send_http fd ulong 0 ulong 4 head_only
+  ret true
+end
+
+fn handle_vq05 fd int do_dispatch bool head_only bool to void
+  if proxy_vq05_gb10 fd do_dispatch head_only
+    ret
+  end
+  handle_run_bin fd ulong 10 ulong 10 true head_only
 end
 
 fn handle_run_bin fd int bin_idx ulong org_idx ulong use_st bool head_only bool to void
@@ -1455,6 +1580,9 @@ fn run_ollm_batch to long
   extract_prompt
   po = get g_st ulong 8
   pl = get g_st ulong 9
+  if gt pl ulong 128
+    pl = ulong 128
+  end
   if eq pl ulong 0
     for i ulong 6
       put g_req (add ulong 130000 i) (get t_def_prompt i)
@@ -1966,6 +2094,14 @@ fn handle_client fd int to void
     handle_raster_tile fd head_only
     ret
   end
+  if url_eq_tok t_routes ulong 15
+    handle_vq05 fd true head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 16
+    handle_vq05 fd false head_only
+    ret
+  end
   serve_static fd head_only
 end
 
@@ -2051,8 +2187,9 @@ fn run_selftest port ulong to int
   ok1 = probe_roundtrip (int lfd) port t_st_q1 t_ok_200
   ok2 = probe_roundtrip (int lfd) port t_st_q2 t_ok_403
   ok3 = probe_roundtrip (int lfd) port t_st_q3 t_ok_200
+  ok4 = probe_roundtrip (int lfd) port t_st_q4 t_ok_200
   os_close (int lfd)
-  if and ok1 (and ok2 ok3)
+  if and ok1 (and ok2 (and ok3 ok4))
     print_str t_st_ok
     ret int 0
   end

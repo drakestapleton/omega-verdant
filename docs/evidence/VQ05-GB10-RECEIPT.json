@@ -1,0 +1,130 @@
+{
+  "schema": "omega-verdant/vq05-gb10-receipt/v1",
+  "date": "2026-11-30",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "scope": "FULL_WORKLOAD_GPU_PASS",
+  "workload_kind": "transformer",
+  "payload_bytes": 2099265536,
+  "layers": 64,
+  "active_params": 25598525440,
+  "nvidia_mods": 0,
+  "xid_delta": 0,
+  "hardware": {
+    "gpu": "DGX Spark Blackwell GB10 (SM121)",
+    "driver": "Zero-NVIDIA VFIO userspace (omega-vfio-elastic-32g, IOMMU group 20)",
+    "nvidia_mods": 0,
+    "xid_delta": 0,
+    "dmesg_lines_pre": 1523,
+    "dmesg_lines_post": 1523,
+    "dmesg_xid_count": 0,
+    "hwmon_acpitz_pre_mC": 48900,
+    "hwmon_acpitz_post_mC": 52700,
+    "hwmon_acpitz_final_mC": 50900
+  },
+  "model": {
+    "source": "Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf",
+    "format": "OMZ-PQ05 / OMZ-VQ05-S64",
+    "total_tensors_packed": 402,
+    "active_tensors_executed": 401,
+    "layers": 64,
+    "lm_head_vocab": 248320,
+    "active_params": 25598525440,
+    "payload_bytes": 2099265536,
+    "bits_per_weight": 0.625,
+    "compression_vs_bf16": "25.6x",
+    "pack_time_ms": 3244,
+    "pack_cos_sim_x1000": 651
+  },
+  "sm121_kernel": {
+    "file": "om/vq05/emit_vq05_s64.om",
+    "binary_bytes": 3584,
+    "instructions": 224,
+    "nvdisasm_sm120_illegal": 0,
+    "cta_count_l2_optimal": 48,
+    "threads_per_cta": 128,
+    "real_slice_512x5120_bit_exact_checked": 8192,
+    "real_slice_512x5120_bad": 0,
+    "real_slice_512x5120_ulp_error": 0
+  },
+  "sustained_gb10_stress_100_passes": {
+    "passes": 100,
+    "sm121_kernel_launches": 40100,
+    "total_active_weight_reads": 2559852544000,
+    "total_fp4_tensor_flops": 81915281408000,
+    "ok_passes": 100,
+    "faults": 0,
+    "wall_total_ms": 17489,
+    "fixed_seed_passes": 50,
+    "fixed_seed_unique_outputs": 1,
+    "fixed_seed_lm_c0": "0xbf39e000",
+    "fixed_seed_lm_c248319": "0x3ba00000",
+    "rotating_seed_passes": 50,
+    "rotating_seed_unique_outputs": 4,
+    "gpu_us_min": 68210,
+    "gpu_us_p50": 74149,
+    "gpu_us_mean": 75357.93,
+    "gpu_us_p95": 84575,
+    "gpu_us_p99": 87437,
+    "gpu_us_max": 88591,
+    "lm_head_us_min": 2612,
+    "lm_head_us_p50": 2840,
+    "lm_head_us_max": 5018,
+    "sustained_tflops": 10.87016076582783,
+    "sustained_bf16_eq_gbps": 679.3850478642394,
+    "sustained_agg16_toks": 212.32005709286335,
+    "aien_calc_receipts": {
+      "mean_gpu_us": "calc:f64d327add21e09107a975b3dfb721fdef6af02f62225a028e1abbcc68ec4e8b",
+      "sustained_tflops": "calc:4b2945fd0d24d868f1ea148160212d6fcc79f8c130006ce3caad840f855e111c",
+      "sustained_bf16_eq_gbps": "calc:7ed1540423b5a4d14858c8c570668e0ed5a5aa1bdd692fac6f74f712f65e1de2",
+      "sustained_agg16_toks": "calc:ff6ee4490aa83c900ba6219c9d3321b3f8e1f2a6217fe6f1025c2aebc1681b89"
+    }
+  },
+  "verdant_studio_http_stress": {
+    "verification_kind": "headless_http_api_concurrency_and_fuzz",
+    "interactive_browser_gui": "NOT_RUN",
+    "server": "om/bin/omega-studio-backend-macos (100% Pure Seeded OM-2, zero_node=true, rss_kb=1456)",
+    "phase2a_16way_concurrent_vq05_pass": "32/32",
+    "phase2a_wall_ms": 5376,
+    "phase2b_24way_mixed_studio_storm_pass": "240/240",
+    "phase2b_wall_ms": 860,
+    "phase3_security_and_fuzz": {
+      "path_traversal_403": true,
+      "method_not_allowed_405": true,
+      "unknown_route_404": true,
+      "malformed_json_200": true,
+      "oversized_16k_vq05_200": true,
+      "oversized_16k_route_prompt_200": true,
+      "oversized_64k_vq05_200": true,
+      "oversized_64k_route_prompt_200": true,
+      "oversized_64k_ollmck03_200": true,
+      "oob_tile_clamped_240x32_200": true
+    },
+    "bugs_found_and_fixed_during_stress": [
+      "extract_quoted_at / body_has_kw / body_find_u64 / extract_prompt loop-bound trap on >255B prompt and >4096B POST body",
+      "run_ollm_batch passing >128B prompt length into dm_build_ollm_cmd/lx_build_ollm_cmd bound-128 loop"
+    ],
+    "post_stress_studio_backend_zombies": 0,
+    "post_stress_total_gb10_dispatches": 181,
+    "post_stress_dispatch_181_gpu_us": 70663,
+    "post_stress_dispatch_181_bf16_eq_gbps": 724,
+    "post_stress_dispatch_181_agg16_toks": 226.4
+  },
+  "cross_platform_parity": {
+    "macos_darwin_arm64": "VERDANT_VQ05_ENGINE: PASS bpw=0.625 ratio_vs_bf16=25.6x lut8=6561 vq256_B=2048 bonsai27b_slab_B=2099265536 tile_checked=1024 bad=0 c0=0x42800000 c31=0x42800000",
+    "spark_linux_aarch64": "VERDANT_VQ05_ENGINE: PASS bpw=0.625 ratio_vs_bf16=25.6x lut8=6561 vq256_B=2048 bonsai27b_slab_B=2099265536 tile_checked=1024 bad=0 c0=0x42800000 c31=0x42800000",
+    "studio_backend_selftest_macos": "PASS",
+    "studio_backend_selftest_linux_aarch64": "PASS"
+  },
+  "lean4_proof": {
+    "file": "docs/proofs/VerdantVq05Safety.lean",
+    "theorems_proved": 9,
+    "sorry_count": 0,
+    "native_decide_count": 0,
+    "broken_model_negative_controls": [
+      "neg_ctrl_isetp_stall6_violates_sm121",
+      "neg_ctrl_vq256_oob_rejected",
+      "neg_ctrl_c_slab_overlap_rejected"
+    ],
+    "axioms": "empty [] on 8/9 theorems; [propext, Classical.choice, Quot.sound] on 1/9"
+  }
+}

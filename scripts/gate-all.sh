@@ -265,7 +265,7 @@ echo "PASS planted_defect_killed (Q4_K +1.0 perturbation exited rc=$MUT_RC)"
 
 # 11. Optional pure-OM-2 omega-inspector static scan gate
 if [ -x "$HOME/.local/bin/omega-inspector-hook" ]; then
-  "$HOME/.local/bin/omega-inspector-hook" --repo "$ROOT"
+  "$HOME/.local/bin/omega-inspector-hook" --repo "$REPO_ROOT"
   echo "PASS omega_inspector_scan"
 fi
 

@@ -69,7 +69,9 @@ build_one "$SCRIPT_DIR/uhd/verdant_uhd_pbr.om" "verdant-uhd-pbr"
 build_one "$SCRIPT_DIR/mesh/verdant_mesh.om" "verdant-mesh"
 build_one "$SCRIPT_DIR/world/verdant_world.om" "verdant-world"
 build_one "$SCRIPT_DIR/cartridge/verdant_cartridge.om" "verdant-cartridge"
+build_one "$SCRIPT_DIR/vq05/verdant_vq05_engine.om" "verdant-vq05-engine"
 
 if [ "$OS/$ARCH" = "Linux/aarch64" ]; then
   build_one "$SCRIPT_DIR/llm/verdant_llm_coord.om" "verdant-llm-coord"
+  build_one "$SCRIPT_DIR/vq05/verdant_vq05_gb10_daemon.om" "verdant-vq05-gb10-daemon"
 fi
