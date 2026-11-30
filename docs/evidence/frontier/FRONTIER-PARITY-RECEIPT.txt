@@ -1,0 +1,24 @@
+OMEGA-VERDANT FRONTIER GRAPHICS CROSS-PLATFORM PARITY RECEIPT
+Date: 2026-11-30
+Compiler Lock (darwin-arm64): 68a590c37dfb1ec37a183f0032e02db1570db299266f574f65556edfc70feb9c
+Static Inspector Gate: OMEGA_INSPECTOR_STRICT=1 scanned=4 clean=4 advisory=0 blocked=0
+
+Host A (Apple Silicon MacBook — Darwin/arm64 Mach-O):
+- omega-frontier-gen --selftest:
+  OMEGA_FRONTIER_SELFTEST PASS q32_tooth_delta=3435974 f32_collapse=0 watt_refuse=81 fnv64=fd245ac44dee6148
+- Emitted Wasm v128 + i64 (953 bytes) SHA-256:
+  203be58fea7d58c933d195d7083275d4b344ac1f0066bb2b5579d2f4756e04d1
+- omega-frontier-serve (OMEGA_SERVE_TEST=1):
+  OMEGA_FRONTIER_SERVE_SELFTEST PASS
+
+Host B (DGX Spark — Linux 7.0.0-1019-nvidia aarch64 Static ELF):
+- readelf -d omega-frontier-gen-linux-aarch64: There is no dynamic section (zero libc, 23 KB)
+- readelf -d omega-frontier-serve-linux-aarch64: There is no dynamic section (zero libc, 17 KB)
+- omega-frontier-gen-linux-aarch64 --selftest:
+  OMEGA_FRONTIER_SELFTEST PASS q32_tooth_delta=3435974 f32_collapse=0 watt_refuse=81 fnv64=fd245ac44dee6148
+- Emitted Wasm v128 + i64 (953 bytes) SHA-256:
+  203be58fea7d58c933d195d7083275d4b344ac1f0066bb2b5579d2f4756e04d1
+- omega-frontier-serve-linux-aarch64 (OMEGA_SERVE_TEST=1):
+  OMEGA_FRONTIER_SERVE_SELFTEST PASS
+
+Verdict: HOST-VERIFIED bit-exact stdout & Wasm v128 parity across Darwin/arm64 Mach-O and Linux/aarch64 static ELF (CPU host only; dedicated hardware ray-tracing silicon NOT_RUN on standalone browser showcase)
