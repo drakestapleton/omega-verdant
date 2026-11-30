@@ -978,59 +978,82 @@ fn l2_norm_qk to void
   end
 end
 
-fn gdn_decay_pred sb ulong kb ulong vb ulong gv f32 bv f32 to void
+fn gdn_decay_row sm long row_b ulong gv f32 ki f32 to void
   for j ulong 128
-    vp = f32 0.0
-    for i ulong 128
-      idx = add sb (add (mul i 128) j)
-      sv = mul (st_get OFF_GDN idx) gv
-      st_put OFF_GDN idx sv
-      vp = add vp (mul sv (get c_vec (add kb i)))
-    end
-    put v_pred j (mul bv (sub (get c_vec (add vb j)) vp))
+    off = add row_b (mul j 4)
+    sv = mul (bitcast f32 (uint mapget sm off 4)) gv
+    r0 = mapset sm off 4 (ulong bitcast uint sv)
+    put v_pred j (add (get v_pred j) (mul sv ki))
+  end
+end
+
+fn gdn_decay_pred sb ulong kb ulong vb ulong gv f32 bv f32 to void
+  sm = get st_m 0
+  for j0 ulong 128
+    put v_pred j0 f32 0.0
+  end
+  for i ulong 128
+    gdn_decay_row sm (mul (add sb (mul i 128)) 4) gv (get c_vec (add kb i))
+  end
+  for j1 ulong 128
+    put v_pred j1 (mul bv (sub (get c_vec (add vb j1)) (get v_pred j1)))
+  end
+end
+
+fn gdn_update_row row_b ulong hb ulong ki f32 qi f32 to void
+  sm = get st_m 0
+  for j ulong 128
+    sv = add (bitcast f32 (uint mapget sm (add row_b (mul j 4)) 4)) (mul ki (get v_pred j))
+    r0 = mapset sm (add row_b (mul j 4)) 4 (ulong bitcast uint sv)
+    yv = add (get xn_vec (add hb j)) (mul sv qi)
+    put xn_vec (add hb j) yv
   end
 end
 
 fn gdn_update_out sb ulong qb ulong kb ulong hb ulong to void
-  for j ulong 128
-    yv = f32 0.0
-    dl = get v_pred j
-    for i ulong 128
-      idx = add sb (add (mul i 128) j)
-      sv = add (st_get OFF_GDN idx) (mul (get c_vec (add kb i)) dl)
-      st_put OFF_GDN idx sv
-      yv = add yv (mul sv (get c_vec (add qb i)))
-    end
-    put xn_vec (add hb j) yv
+  for j0 ulong 128
+    put xn_vec (add hb j0) f32 0.0
+  end
+  for i ulong 128
+    rb = mul (add sb (mul i 128)) 4
+    gdn_update_row rb hb (get c_vec (add kb i)) (get c_vec (add qb i))
   end
 end
 
 fn gdn_head_step li ulong h ulong to void
   sb = add (mul li 786432) (mul h 16384)
-  qb = mul (div h 3) 128
+  qb = mul (rem h 16) 128
   kb = add 2048 qb
   vb = add 4096 (mul h 128)
   gdn_decay_pred sb kb vb (get a_sc h) (get b_sc h)
   gdn_update_out sb qb kb (mul h 128)
 end
 
+fn gdn_norm_head am long nw ulong h ulong to void
+  hb = mul h 128
+  gh = mul (add (mul (rem h 16) 3) (div h 16)) 128
+  ss = f32 0.000001
+  for d ulong 128
+    v = get xn_vec (add hb d)
+    ss = add ss (mul v v)
+  end
+  inv = div f32 1.0 (f32_sqrt (div ss f32 128.0))
+  for d ulong 128
+    idx = add hb d
+    w = aux_f32 am (add nw (mul d 4))
+    yv = mul (mul (get xn_vec idx) inv) w
+    put y_vec (add gh d) (mul yv (f32_silu (get g_vec idx)))
+  end
+end
+
 fn gdn_norm_and_gate li ulong to void
   am = get aux_m 0
   nw = add (add (get aux_hdr 7) (mul li LIN_STRIDE)) 2130304
   for h ulong 48
-    hb = mul h 128
-    ss = f32 0.000001
-    for d ulong 128
-      v = get xn_vec (add hb d)
-      ss = add ss (mul v v)
-    end
-    inv = div f32 1.0 (f32_sqrt (div ss f32 128.0))
-    for d ulong 128
-      idx = add hb d
-      w = aux_f32 am (add nw (mul d 4))
-      yv = mul (mul (get xn_vec idx) inv) w
-      put xn_vec idx (mul yv (f32_silu (get g_vec idx)))
-    end
+    gdn_norm_head am nw h
+  end
+  for i ulong 6144
+    put xn_vec i (get y_vec i)
   end
 end
 
