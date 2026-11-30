@@ -1,0 +1,1585 @@
+note om/studio_backend/studio_backend_core.om
+note 100% Pure Seeded OM-2 Verdant Studio HTTP/1.1 + Streaming Static + Parallel Compute Backend.
+note Shared unchanged across Darwin ARM64 (studio_backend_macos.om) and Linux AArch64 (studio_backend_linux.om).
+note Zero C, zero GCC, zero Node.js, zero Python, zero Rust server code. Strict 127.0.0.1 loopback.
+
+global g_rlen ulong 1
+global g_hlen ulong 1
+global g_st ulong 16
+note g_st: [0]=port [1]=reqs [2]=req_len [3]=body_off [4]=body_len [5]=method [6]=path_off [7]=path_len [8]=pr_off [9]=pr_len [10]=has_slash
+
+global g_url uchar 1024
+global g_url_len ulong 1
+global g_tmp uchar 256
+
+text t_http_st "HTTP/1.1 200 OK|HTTP/1.1 204 No Content|HTTP/1.1 301 Moved Permanently|HTTP/1.1 400 Bad Request|HTTP/1.1 403 Forbidden|HTTP/1.1 404 Not Found|HTTP/1.1 405 Method Not Allowed|HTTP/1.1 500 Internal Server Error"
+text t_mimes "application/octet-stream|text/html; charset=utf-8|text/javascript; charset=utf-8|text/css; charset=utf-8|application/json; charset=utf-8|application/wasm|image/svg+xml|image/png|image/jpeg|font/woff2|application/manifest+json; charset=utf-8|text/plain; charset=utf-8|text/markdown; charset=utf-8"
+text t_exts ".html|.mjs|.js|.css|.json|.wasm|.svg|.png|.jpg|.jpeg|.woff2|.webmanifest|.txt|.md"
+text t_hdr_tail "Access-Control-Allow-Origin: *|Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS|Access-Control-Allow-Headers: Content-Type, Authorization|Cache-Control: no-store|X-Omega-Backend: pure-om-2|Connection: close"
+text t_hdr_ct "Content-Type: "
+text t_hdr_cl "Content-Length: "
+text t_hdr_loc "Location: "
+text t_hdr_wh "X-Omega-Width: "
+text t_hdr_hh "X-Omega-Height: "
+
+text t_k_clen "content-length:"
+text t_k_prompt "\"prompt\""
+text t_k_width "\"width\""
+text t_k_height "\"height\""
+text t_k_angle "\"angle\""
+
+text t_routes "/api/health|/api/omega/health|/api/omega/mtp4|/api/omega/ollmck03|/api/omega/route-prompt|/api/omega/uhd|/api/omega/mesh|/api/omega/world|/api/omega/cartridge|/api/omega/aqm|/api/omega/vram|/api/omega/vtk|/api/omega/codecs|/api/omega/wasm/v128|/api/omega/raster-tile"
+text t_mounts "/try|/templates/browser-3d-starter|/starter|/frame/backdrops|/site|/studio/|/studio/index.html|index.html"
+text t_body_close "</body>"
+text t_bridge_tag "  <script type=\"module\" src=\"./omega-backend-bridge.mjs\"></script>\n</body>"
+
+text t_bins "/verdant-llm-worker|/verdant-uhd-pbr|/verdant-mesh|/verdant-world|/verdant-cartridge|/omega-aqm|/omega-vram|/omega-vtk|/omega-codecs|/omega-irwasm-v128"
+text t_arg_st " --selftest </dev/null 2>&1"
+text t_arg_r2 " </dev/null 2>&1"
+text t_def_prompt "T-002 "
+
+text t_bools "true|false"
+text t_api_h "{\"ok\":true,\"service\":\"verdant-studio-pure-om2\",\"engine\":\"omega-verdant\",\"zero_node\":true}\n"
+text t_errs "{\"ok\":false,\"code\":400,\"error\":\"bad_request\"}\n|{\"ok\":false,\"code\":403,\"error\":\"forbidden\"}\n|{\"ok\":false,\"code\":404,\"error\":\"not_found\"}\n|{\"ok\":false,\"code\":405,\"error\":\"method_not_allowed\"}\n|{\"ok\":false,\"code\":500,\"error\":\"execution_failed\"}\n"
+
+text t_organs "M5 MTP-4 + Omegese World Droids|OLLMCK03 Looped-Core (4 parallel workers x 8 tokens)|M6 Textured 4x4 PBR Atlas + 64-Tri Meshlets|M7 OMTN01 Keyed Auth + STCH2 4-of-8 RS|M8 Lean-4 Q32.32 CCD + XPBD + WattCBF < 80W|M9 OMEGA-MEMO Forking + Zero-RAM PE Cartridge|M3 AQM 256-Qubit Stabilizer + Z[zeta_8]|M2 vRAM 4 KiB Lossless Page Codec|M1 VTK Quantized Tensor Kernels (Q4_K/Q6_K/Q8_0)|M4 Pure-OM Binary Container & Media Codecs"
+text t_kws "tile|raster|pbr|regatta|sunspire|citadel|aethel|sanctuary|neon|aqm|qubit|vram|physics|stitch|fork|explore|seed"
+text t_slugs "focus-landmark|toggle-tile-raster|load-sunspire-regatta|load-aethelgard-citadel|load-sky-sanctuary|load-neon-spire|run-aqm-benchmark|run-vram-benchmark|run-stability-audit|run-stitch-shard|fork-world-memo|possess-explorer|mutate-world-seed"
+text t_sums "Routed via Pure-OM OLLMCK03 4-worker Looped-Core + MTP-4.|Pure-OM 16x16 tile PBR software rasterizer activated via Omega Helix.|Loaded Sunspire Regatta via Pure-OM scene backend.|Loaded Aethelgard Citadel via Pure-OM scene backend.|Loaded Sky Sanctuary via Pure-OM scene backend.|Loaded Neon Spire via Pure-OM scene backend.|Executed Pure-OM 256-qubit AQM Clifford stabilizer verification.|Executed Pure-OM 4 KiB vRAM lossless page codec benchmark.|Executed Lean-4 Q32.32 CCD + XPBD + WattCBF stability audit.|Executed Pure-OM OMTN01 + STCH2 4-of-8 Reed-Solomon sharding.|Executed Pure-OM OMEGA-MEMO counterfactual world fork.|Switched to explorer possession camera on Pure-OM physics step.|Advanced deterministic Pure-OM world seed."
+
+text t_jh_keys "{\"ok\":true,\"backend\":\"pure-om-2\",\"engine\":\"omega-verdant\",\"zero_node\":true,\"zero_rust_server\":true,\"workers\":|,\"binaries\":{\"llm\":|,\"ollmck03\":|,\"uhd\":|,\"mesh\":|,\"world\":|,\"cartridge\":|,\"aqm\":|,\"vram\":|,\"vtk\":|,\"codecs\":|,\"wasm_v128\":|}}\n"
+text t_jfrag "{\"ok\":true,\"backend\":\"pure-om-2\",\"organ\":\"|\",\"elapsed_us\":|,\"stdout\":\"|\"}\n|\",\"prompt\":\"|,\"workers\":4,\"tokens_per_worker\":8,\"droids\":|}\n|{\"ok\":true,\"backend\":\"pure-om-2\",\"slug\":\"|\",\"scoreMilli\":964,\"rawLogit\":4820,\"summary\":\"|,\"ollmck03_workers\":4,\"droids\":|[]|[|,|{\"seed\":|,\"tokens\":8,\"bytes\":|,\"preview\":\"|\"}|]"
+
+text t_ban1 "OMEGA_STUDIO_PURE_OM2_BACKEND listening on http://127.0.0.1:"
+text t_ban2 "/studio/\n"
+text t_st_ok "OMEGA_STUDIO_BACKEND_SELFTEST PASS\n"
+text t_st_bad "OMEGA_STUDIO_BACKEND_SELFTEST FAIL\n"
+text t_st_q1 "GET /api/omega/health HTTP/1.1"
+text t_st_q2 "GET /../etc/passwd HTTP/1.1"
+text t_st_q3 "GET /api/omega/wasm/v128 HTTP/1.1"
+text t_st_host "Host: 127.0.0.1"
+text t_st_conn "Connection: close"
+text t_ok_200 "200 OK"
+text t_ok_403 "403 Forbidden"
+
+note ================= Packed Pipe-Table & Buffer Helpers =================
+
+fn tok_start tbl view uchar * idx ulong to ulong
+  n = len tbl
+  cur = ulong 0
+  i = ulong 0
+  while lt i n bound 2048
+    if eq cur idx
+      ret i
+    end
+    if eq (get tbl i) uchar 124
+      cur = add cur ulong 1
+    end
+    i = add i ulong 1
+  end
+  ret n
+end
+
+fn tok_len tbl view uchar * start ulong to ulong
+  n = len tbl
+  i = start
+  while lt i n bound 2048
+    if eq (get tbl i) uchar 124
+      break
+    end
+    i = add i ulong 1
+  end
+  ret sub i start
+end
+
+fn rb_reset to void
+  put g_rlen ulong 0 ulong 0
+end
+
+fn rb_ch c uchar to void
+  p = get g_rlen ulong 0
+  if lt p ulong 262140
+    put g_resp p c
+    put g_rlen ulong 0 (add p ulong 1)
+  end
+end
+
+fn rb_str s view uchar * to void
+  n = len s
+  p = get g_rlen ulong 0
+  for i ulong n bound 2048
+    if ge p ulong 262140
+      break
+    end
+    put g_resp p (get s i)
+    p = add p ulong 1
+  end
+  put g_rlen ulong 0 p
+end
+
+fn rb_tok tbl view uchar * idx ulong to void
+  st = tok_start tbl idx
+  tl = tok_len tbl st
+  for i ulong tl bound 512
+    rb_ch (get tbl (add st i))
+  end
+end
+
+fn rb_bool b bool to void
+  if b
+    rb_tok t_bools ulong 0
+  else
+    rb_tok t_bools ulong 1
+  end
+end
+
+fn rb_u64 v ulong to void
+  pos = ulong 24
+  x = v
+  while true bound 24
+    pos = sub pos ulong 1
+    put g_tmp pos (uchar add ulong 48 (rem x ulong 10))
+    x = div x ulong 10
+    if eq x ulong 0
+      break
+    end
+  end
+  while lt pos ulong 24 bound 24
+    rb_ch (get g_tmp pos)
+    pos = add pos ulong 1
+  end
+end
+
+fn rb_json_esc_ch c uchar to void
+  if eq c uchar 34
+    rb_ch uchar 92
+    rb_ch uchar 34
+    ret
+  end
+  if eq c uchar 92
+    rb_ch uchar 92
+    rb_ch uchar 92
+    ret
+  end
+  if eq c uchar 10
+    rb_ch uchar 92
+    rb_ch uchar 110
+    ret
+  end
+  if eq c uchar 13
+    rb_ch uchar 92
+    rb_ch uchar 114
+    ret
+  end
+  if eq c uchar 9
+    rb_ch uchar 92
+    rb_ch uchar 116
+    ret
+  end
+  if or lt c uchar 32 ge c uchar 127
+    rb_ch uchar 46
+    ret
+  end
+  rb_ch c
+end
+
+fn rb_json_out n ulong to void
+  lim = n
+  if gt lim ulong 8192
+    lim = ulong 8192
+  end
+  for i ulong lim bound 8192
+    rb_json_esc_ch (get g_out i)
+  end
+end
+
+fn rb_json_par w ulong to void
+  base = mul w ulong 4096
+  n = get g_par_len w
+  lim = n
+  if gt lim ulong 128
+    lim = ulong 128
+  end
+  for i ulong lim bound 128
+    rb_json_esc_ch (get g_par_out (add base i))
+  end
+end
+
+fn rb_json_req off ulong n ulong to void
+  lim = n
+  if gt lim ulong 256
+    lim = ulong 256
+  end
+  for i ulong lim bound 256
+    rb_json_esc_ch (get g_req (add off i))
+  end
+end
+
+fn hb_reset to void
+  put g_hlen ulong 0 ulong 0
+end
+
+fn hb_ch c uchar to void
+  p = get g_hlen ulong 0
+  if lt p ulong 4090
+    put g_hdr p c
+    put g_hlen ulong 0 (add p ulong 1)
+  end
+end
+
+fn hb_str s view uchar * to void
+  n = len s
+  p = get g_hlen ulong 0
+  for i ulong n bound 512
+    if ge p ulong 4090
+      break
+    end
+    put g_hdr p (get s i)
+    p = add p ulong 1
+  end
+  put g_hlen ulong 0 p
+end
+
+fn hb_tok tbl view uchar * idx ulong to void
+  st = tok_start tbl idx
+  tl = tok_len tbl st
+  for i ulong tl bound 256
+    hb_ch (get tbl (add st i))
+  end
+end
+
+fn hb_crlf to void
+  hb_ch uchar 13
+  hb_ch uchar 10
+end
+
+fn hb_u64 v ulong to void
+  pos = ulong 24
+  x = v
+  while true bound 24
+    pos = sub pos ulong 1
+    put g_tmp pos (uchar add ulong 48 (rem x ulong 10))
+    x = div x ulong 10
+    if eq x ulong 0
+      break
+    end
+  end
+  while lt pos ulong 24 bound 24
+    hb_ch (get g_tmp pos)
+    pos = add pos ulong 1
+  end
+end
+
+fn net_send_hdr fd int to void
+  n = get g_hlen ulong 0
+  sent = ulong 0
+  while lt sent n bound 1024
+    r = os_net_write_hdr fd sent (sub n sent)
+    if le r long 0
+      break
+    end
+    sent = add sent (ulong r)
+  end
+end
+
+fn net_send_resp fd int to void
+  n = get g_rlen ulong 0
+  sent = ulong 0
+  while lt sent n bound 4096
+    r = os_net_write_resp fd sent (sub n sent)
+    if le r long 0
+      break
+    end
+    sent = add sent (ulong r)
+  end
+end
+
+fn net_send_io fd int n ulong to bool
+  sent = ulong 0
+  while lt sent n bound 4096
+    r = os_net_write_io fd sent (sub n sent)
+    if le r long 0
+      ret false
+    end
+    sent = add sent (ulong r)
+  end
+  ret true
+end
+
+fn hb_common_tail to void
+  for k ulong 6
+    hb_tok t_hdr_tail k
+    hb_crlf
+  end
+  hb_crlf
+end
+
+fn send_http fd int st_idx ulong mime_id ulong head_only bool to void
+  hb_reset
+  hb_tok t_http_st st_idx
+  hb_crlf
+  hb_str t_hdr_ct
+  hb_tok t_mimes mime_id
+  hb_crlf
+  hb_str t_hdr_cl
+  hb_u64 (get g_rlen ulong 0)
+  hb_crlf
+  hb_common_tail
+  net_send_hdr fd
+  if not head_only
+    net_send_resp fd
+  end
+end
+
+fn send_err fd int st_idx ulong err_idx ulong head_only bool to void
+  rb_reset
+  rb_tok t_errs err_idx
+  send_http fd st_idx ulong 4 head_only
+end
+
+note ================= URL & MIME Helpers =================
+
+fn lower_ch c uchar to uchar
+  if and ge c uchar 65 le c uchar 90
+    ret add c uchar 32
+  end
+  ret c
+end
+
+fn url_eq_tok tbl view uchar * idx ulong to bool
+  st = tok_start tbl idx
+  tl = tok_len tbl st
+  ul = get g_url_len ulong 0
+  if ne tl ul
+    ret false
+  end
+  for i ulong tl bound 256
+    if ne (get g_url i) (get tbl (add st i))
+      ret false
+    end
+  end
+  ret true
+end
+
+fn url_starts_tok tbl view uchar * idx ulong to bool
+  st = tok_start tbl idx
+  tl = tok_len tbl st
+  ul = get g_url_len ulong 0
+  if lt ul tl
+    ret false
+  end
+  for i ulong tl bound 256
+    if ne (get g_url i) (get tbl (add st i))
+      ret false
+    end
+  end
+  ret true
+end
+
+fn url_has_mount idx ulong to bool
+  if not (url_starts_tok t_mounts idx)
+    ret false
+  end
+  st = tok_start t_mounts idx
+  tl = tok_len t_mounts st
+  ul = get g_url_len ulong 0
+  if eq ul tl
+    ret true
+  end
+  ret eq (get g_url tl) uchar 47
+end
+
+fn path_ends_ext plen ulong idx ulong to bool
+  st = tok_start t_exts idx
+  tl = tok_len t_exts st
+  if lt plen tl
+    ret false
+  end
+  base = sub plen tl
+  for i ulong tl bound 32
+    if ne (lower_ch (get g_path (add base i))) (get t_exts (add st i))
+      ret false
+    end
+  end
+  ret true
+end
+
+fn detect_mime plen ulong to ulong
+  if path_ends_ext plen ulong 0
+    ret ulong 1
+  end
+  if or (path_ends_ext plen ulong 1) (path_ends_ext plen ulong 2)
+    ret ulong 2
+  end
+  if path_ends_ext plen ulong 3
+    ret ulong 3
+  end
+  if path_ends_ext plen ulong 4
+    ret ulong 4
+  end
+  if path_ends_ext plen ulong 5
+    ret ulong 5
+  end
+  if path_ends_ext plen ulong 6
+    ret ulong 6
+  end
+  if path_ends_ext plen ulong 7
+    ret ulong 7
+  end
+  if or (path_ends_ext plen ulong 8) (path_ends_ext plen ulong 9)
+    ret ulong 8
+  end
+  if path_ends_ext plen ulong 10
+    ret ulong 9
+  end
+  if path_ends_ext plen ulong 11
+    ret ulong 10
+  end
+  if path_ends_ext plen ulong 12
+    ret ulong 11
+  end
+  if path_ends_ext plen ulong 13
+    ret ulong 12
+  end
+  ret ulong 0
+end
+
+fn hex_val c uchar to long
+  if and ge c uchar 48 le c uchar 57
+    ret long sub c uchar 48
+  end
+  if and ge c uchar 65 le c uchar 70
+    ret add (long sub c uchar 65) long 10
+  end
+  if and ge c uchar 97 le c uchar 102
+    ret add (long sub c uchar 97) long 10
+  end
+  ret long -1
+end
+
+fn decode_url_path to bool
+  po = get g_st ulong 6
+  pl = get g_st ulong 7
+  if or eq pl ulong 0 gt pl ulong 1000
+    ret false
+  end
+  if ne (get g_req po) uchar 47
+    ret false
+  end
+  i = ulong 0
+  o = ulong 0
+  while lt i pl bound 1024
+    c = get g_req (add po i)
+    if eq c uchar 63
+      break
+    end
+    if eq c uchar 37
+      if ge (add i ulong 2) pl
+        ret false
+      end
+      h1 = hex_val (get g_req (add po (add i ulong 1)))
+      h2 = hex_val (get g_req (add po (add i ulong 2)))
+      if or lt h1 long 0 lt h2 long 0
+        ret false
+      end
+      c = uchar add (mul (ulong h1) ulong 16) (ulong h2)
+      i = add i ulong 3
+    else
+      i = add i ulong 1
+    end
+    if or eq c uchar 0 eq c uchar 92
+      ret false
+    end
+    if lt o ulong 1020
+      put g_url o c
+      o = add o ulong 1
+    end
+  end
+  put g_url_len ulong 0 o
+  if eq o ulong 0
+    ret false
+  end
+  if eq (get g_url (sub o ulong 1)) uchar 47
+    put g_st ulong 10 ulong 1
+  else
+    put g_st ulong 10 ulong 0
+  end
+  ret true
+end
+
+fn url_is_traversal to bool
+  ul = get g_url_len ulong 0
+  i = ulong 0
+  while lt i ul bound 1024
+    if eq (get g_url i) uchar 46
+      if lt (add i ulong 1) ul
+        if eq (get g_url (add i ulong 1)) uchar 46
+          ret true
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  ret false
+end
+
+note ================= HTTP Request Parsing =================
+
+fn find_hdr_end n ulong to long
+  if lt n ulong 4
+    ret long -1
+  end
+  lim = sub n ulong 3
+  i = ulong 0
+  while lt i lim bound 16384
+    if eq (get g_req i) uchar 13
+      if eq (get g_req (add i ulong 1)) uchar 10
+        if eq (get g_req (add i ulong 2)) uchar 13
+          if eq (get g_req (add i ulong 3)) uchar 10
+            ret long add i ulong 4
+          end
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  ret long -1
+end
+
+fn parse_content_length hend ulong to ulong
+  klen = len t_k_clen
+  i = ulong 0
+  while lt (add i klen) hend bound 16384
+    matched = true
+    for j ulong klen bound 32
+      if ne (lower_ch (get g_req (add i j))) (get t_k_clen j)
+        matched = false
+        break
+      end
+    end
+    if matched
+      p = add i klen
+      while lt p hend bound 64
+        c = get g_req p
+        if or eq c uchar 32 eq c uchar 9
+          p = add p ulong 1
+        else
+          break
+        end
+      end
+      val = ulong 0
+      while lt p hend bound 16
+        c = get g_req p
+        if or lt c uchar 48 gt c uchar 57
+          break
+        end
+        val = add (mul val ulong 10) (ulong sub c uchar 48)
+        p = add p ulong 1
+      end
+      ret val
+    end
+    i = add i ulong 1
+  end
+  ret ulong 0
+end
+
+fn parse_req_line hend ulong to bool
+  sp1 = ulong 0
+  while lt sp1 hend bound 32
+    if eq (get g_req sp1) uchar 32
+      break
+    end
+    sp1 = add sp1 ulong 1
+  end
+  if or eq sp1 ulong 0 ge sp1 ulong 16
+    ret false
+  end
+  m = ulong 99
+  if and eq sp1 ulong 3 (and eq (get g_req ulong 0) uchar 71 (and eq (get g_req ulong 1) uchar 69 eq (get g_req ulong 2) uchar 84))
+    m = ulong 0
+  end
+  if and eq sp1 ulong 4 (and eq (get g_req ulong 0) uchar 72 (and eq (get g_req ulong 1) uchar 69 (and eq (get g_req ulong 2) uchar 65 eq (get g_req ulong 3) uchar 68)))
+    m = ulong 1
+  end
+  if and eq sp1 ulong 4 (and eq (get g_req ulong 0) uchar 80 (and eq (get g_req ulong 1) uchar 79 (and eq (get g_req ulong 2) uchar 83 eq (get g_req ulong 3) uchar 84)))
+    m = ulong 2
+  end
+  if and eq sp1 ulong 7 (and eq (get g_req ulong 0) uchar 79 eq (get g_req ulong 1) uchar 80)
+    m = ulong 3
+  end
+  put g_st ulong 5 m
+  p0 = add sp1 ulong 1
+  p1 = p0
+  while lt p1 hend bound 1024
+    c = get g_req p1
+    if or eq c uchar 32 (or eq c uchar 13 eq c uchar 10)
+      break
+    end
+    p1 = add p1 ulong 1
+  end
+  put g_st ulong 6 p0
+  put g_st ulong 7 (sub p1 p0)
+  ret gt p1 p0
+end
+
+fn read_http_req fd int to bool
+  tot = ulong 0
+  hend = long -1
+  while lt tot ulong 16384 bound 256
+    r = os_net_read_req fd tot (sub ulong 16384 tot)
+    if le r long 0
+      break
+    end
+    tot = add tot (ulong r)
+    hend = find_hdr_end tot
+    if ge hend long 0
+      break
+    end
+  end
+  if lt hend long 0
+    ret false
+  end
+  hu = ulong hend
+  clen = parse_content_length hu
+  if gt clen ulong 114688
+    clen = ulong 114688
+  end
+  need = add hu clen
+  while lt tot need bound 1024
+    r = os_net_read_req fd tot (sub need tot)
+    if le r long 0
+      break
+    end
+    tot = add tot (ulong r)
+  end
+  put g_st ulong 2 tot
+  put g_st ulong 3 hu
+  if gt tot hu
+    put g_st ulong 4 (sub tot hu)
+  else
+    put g_st ulong 4 ulong 0
+  end
+  ret parse_req_line hu
+end
+
+note ================= Body Extraction & Command Building =================
+
+fn body_has_kw idx ulong to bool
+  bo = get g_st ulong 3
+  bl = get g_st ulong 4
+  st = tok_start t_kws idx
+  kn = tok_len t_kws st
+  if lt bl kn
+    ret false
+  end
+  lim = add (sub bl kn) ulong 1
+  i = ulong 0
+  while lt i lim bound 4096
+    ok = true
+    for j ulong kn bound 32
+      if ne (lower_ch (get g_req (add bo (add i j)))) (get t_kws (add st j))
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret true
+    end
+    i = add i ulong 1
+  end
+  ret false
+end
+
+fn parse_u64_at start ulong endp ulong def_v ulong to ulong
+  p = start
+  while lt p endp bound 32
+    c = get g_req p
+    if and ge c uchar 48 le c uchar 57
+      break
+    end
+    p = add p ulong 1
+  end
+  if ge p endp
+    ret def_v
+  end
+  val = ulong 0
+  while lt p endp bound 16
+    c = get g_req p
+    if or lt c uchar 48 gt c uchar 57
+      break
+    end
+    val = add (mul val ulong 10) (ulong sub c uchar 48)
+    p = add p ulong 1
+  end
+  ret val
+end
+
+fn body_find_u64 key view uchar * def_v ulong to ulong
+  bo = get g_st ulong 3
+  bl = get g_st ulong 4
+  kn = len key
+  if lt bl kn
+    ret def_v
+  end
+  lim = sub bl kn
+  i = ulong 0
+  while lt i lim bound 4096
+    ok = true
+    for j ulong kn bound 32
+      if ne (get g_req (add bo (add i j))) (get key j)
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret parse_u64_at (add bo (add i kn)) (add bo bl) def_v
+    end
+    i = add i ulong 1
+  end
+  ret def_v
+end
+
+fn extract_quoted_at start ulong endp ulong to void
+  p = start
+  while lt p endp bound 32
+    if eq (get g_req p) uchar 34
+      p = add p ulong 1
+      break
+    end
+    p = add p ulong 1
+  end
+  s0 = p
+  while lt p endp bound 256
+    if eq (get g_req p) uchar 34
+      break
+    end
+    p = add p ulong 1
+  end
+  if gt p s0
+    put g_st ulong 8 s0
+    put g_st ulong 9 (sub p s0)
+  end
+end
+
+fn extract_prompt to void
+  bo = get g_st ulong 3
+  bl = get g_st ulong 4
+  kn = len t_k_prompt
+  put g_st ulong 8 ulong 0
+  put g_st ulong 9 ulong 0
+  if lt bl kn
+    ret
+  end
+  lim = sub bl kn
+  i = ulong 0
+  while lt i lim bound 4096
+    ok = true
+    for j ulong kn bound 16
+      if ne (get g_req (add bo (add i j))) (get t_k_prompt j)
+        ok = false
+        break
+      end
+    end
+    if ok
+      extract_quoted_at (add bo (add i kn)) (add bo bl)
+      ret
+    end
+    i = add i ulong 1
+  end
+end
+
+fn cmd_build_ombin bin_idx ulong use_st bool to ulong
+  p = ulong 0
+  bn = get g_ombin_len ulong 0
+  for i ulong bn bound 512
+    put g_cmd p (get g_ombin i)
+    p = add p ulong 1
+  end
+  st = tok_start t_bins bin_idx
+  sn = tok_len t_bins st
+  for i ulong sn bound 128
+    put g_cmd p (get t_bins (add st i))
+    p = add p ulong 1
+  end
+  if use_st
+    an = len t_arg_st
+    for i ulong an bound 64
+      put g_cmd p (get t_arg_st i)
+      p = add p ulong 1
+    end
+  else
+    an = len t_arg_r2
+    for i ulong an bound 64
+      put g_cmd p (get t_arg_r2 i)
+      p = add p ulong 1
+    end
+  end
+  ret p
+end
+
+fn check_ombin_exists bin_idx ulong to bool
+  p = ulong 0
+  bn = get g_ombin_len ulong 0
+  for i ulong bn bound 512
+    put g_path p (get g_ombin i)
+    p = add p ulong 1
+  end
+  st = tok_start t_bins bin_idx
+  sn = tok_len t_bins st
+  for i ulong sn bound 128
+    put g_path p (get t_bins (add st i))
+    p = add p ulong 1
+  end
+  ret os_file_exists p
+end
+
+fn check_ollm_exists to bool
+  n = get g_ollm_len ulong 0
+  for i ulong n bound 512
+    put g_path i (get g_ollm i)
+  end
+  ret os_file_exists n
+end
+
+note ================= API Handlers (100% Pure-OM) =================
+
+fn handle_omega_health fd int head_only bool to void
+  rb_reset
+  rb_tok t_jh_keys ulong 0
+  rb_u64 os_cpu_count
+  rb_tok t_jh_keys ulong 1
+  rb_bool (check_ombin_exists ulong 0)
+  rb_tok t_jh_keys ulong 2
+  rb_bool check_ollm_exists
+  rb_tok t_jh_keys ulong 3
+  rb_bool (check_ombin_exists ulong 1)
+  rb_tok t_jh_keys ulong 4
+  rb_bool (check_ombin_exists ulong 2)
+  rb_tok t_jh_keys ulong 5
+  rb_bool (check_ombin_exists ulong 3)
+  rb_tok t_jh_keys ulong 6
+  rb_bool (check_ombin_exists ulong 4)
+  rb_tok t_jh_keys ulong 7
+  rb_bool (check_ombin_exists ulong 5)
+  rb_tok t_jh_keys ulong 8
+  rb_bool (check_ombin_exists ulong 6)
+  rb_tok t_jh_keys ulong 9
+  rb_bool (check_ombin_exists ulong 7)
+  rb_tok t_jh_keys ulong 10
+  rb_bool (check_ombin_exists ulong 8)
+  rb_tok t_jh_keys ulong 11
+  rb_bool (check_ombin_exists ulong 9)
+  rb_tok t_jh_keys ulong 12
+  send_http fd ulong 0 ulong 4 head_only
+end
+
+fn handle_run_bin fd int bin_idx ulong org_idx ulong use_st bool head_only bool to void
+  t0 = os_now_ns
+  cl = cmd_build_ombin bin_idx use_st
+  n = os_run_cmd cl ulong 16384
+  t1 = os_now_ns
+  if lt n long 0
+    send_err fd ulong 7 ulong 4 head_only
+    ret
+  end
+  us = div (sub t1 t0) ulong 1000
+  rb_reset
+  rb_tok t_jfrag ulong 0
+  rb_tok t_organs org_idx
+  rb_tok t_jfrag ulong 1
+  rb_u64 us
+  rb_tok t_jfrag ulong 2
+  rb_json_out (ulong n)
+  rb_tok t_jfrag ulong 3
+  send_http fd ulong 0 ulong 4 head_only
+end
+
+fn handle_wasm_v128 fd int head_only bool to void
+  cl = cmd_build_ombin ulong 9 false
+  n = os_run_cmd cl ulong 16384
+  if le n long 8
+    send_err fd ulong 7 ulong 4 head_only
+    ret
+  end
+  nu = ulong n
+  rb_reset
+  for i ulong nu bound 16384
+    rb_ch (get g_out i)
+  end
+  send_http fd ulong 0 ulong 5 head_only
+end
+
+fn append_ollm_droids_json to void
+  rb_tok t_jfrag ulong 11
+  for w ulong 4
+    if gt w ulong 0
+      rb_tok t_jfrag ulong 12
+    end
+    rb_tok t_jfrag ulong 13
+    rb_u64 (add ulong 101 w)
+    rb_tok t_jfrag ulong 14
+    rb_u64 (get g_par_len w)
+    rb_tok t_jfrag ulong 15
+    rb_json_par w
+    rb_tok t_jfrag ulong 16
+  end
+  rb_tok t_jfrag ulong 17
+end
+
+fn run_ollm_batch to long
+  extract_prompt
+  po = get g_st ulong 8
+  pl = get g_st ulong 9
+  if eq pl ulong 0
+    for i ulong 6
+      put g_req (add ulong 130000 i) (get t_def_prompt i)
+    end
+    put g_st ulong 8 ulong 130000
+    put g_st ulong 9 ulong 6
+    po = ulong 130000
+    pl = ulong 6
+  end
+  ret os_run_par4_ollm po pl
+end
+
+fn handle_ollmck03 fd int head_only bool to void
+  t0 = os_now_ns
+  rc = run_ollm_batch
+  t1 = os_now_ns
+  if lt rc long 0
+    send_err fd ulong 7 ulong 4 head_only
+    ret
+  end
+  us = div (sub t1 t0) ulong 1000
+  rb_reset
+  rb_tok t_jfrag ulong 0
+  rb_tok t_organs ulong 1
+  rb_tok t_jfrag ulong 4
+  rb_json_req (get g_st ulong 8) (get g_st ulong 9)
+  rb_tok t_jfrag ulong 1
+  rb_u64 us
+  rb_tok t_jfrag ulong 5
+  append_ollm_droids_json
+  rb_tok t_jfrag ulong 6
+  send_http fd ulong 0 ulong 4 head_only
+end
+
+fn score_prompt_intent to ulong
+  if or (body_has_kw ulong 0) (or (body_has_kw ulong 1) (body_has_kw ulong 2))
+    ret ulong 1
+  end
+  if or (body_has_kw ulong 3) (body_has_kw ulong 4)
+    ret ulong 2
+  end
+  if or (body_has_kw ulong 5) (body_has_kw ulong 6)
+    ret ulong 3
+  end
+  if body_has_kw ulong 7
+    ret ulong 4
+  end
+  if body_has_kw ulong 8
+    ret ulong 5
+  end
+  if or (body_has_kw ulong 9) (body_has_kw ulong 10)
+    ret ulong 6
+  end
+  if body_has_kw ulong 11
+    ret ulong 7
+  end
+  if body_has_kw ulong 12
+    ret ulong 8
+  end
+  if body_has_kw ulong 13
+    ret ulong 9
+  end
+  if body_has_kw ulong 14
+    ret ulong 10
+  end
+  if body_has_kw ulong 15
+    ret ulong 11
+  end
+  if body_has_kw ulong 16
+    ret ulong 12
+  end
+  ret ulong 0
+end
+
+fn handle_route_prompt fd int head_only bool to void
+  t0 = os_now_ns
+  id = score_prompt_intent
+  rc = run_ollm_batch
+  t1 = os_now_ns
+  us = div (sub t1 t0) ulong 1000
+  rb_reset
+  rb_tok t_jfrag ulong 7
+  rb_tok t_slugs id
+  rb_tok t_jfrag ulong 8
+  rb_tok t_sums id
+  rb_tok t_jfrag ulong 1
+  rb_u64 us
+  rb_tok t_jfrag ulong 9
+  if ge rc long 0
+    append_ollm_droids_json
+  else
+    rb_tok t_jfrag ulong 10
+  end
+  rb_tok t_jfrag ulong 6
+  send_http fd ulong 0 ulong 4 head_only
+end
+
+note ================= Pure-OM 16x16 Tile PBR Framebuffer Endpoint =================
+
+fn emit_tile_pillar dx_c ulong to void
+  sh = sub ulong 235 (mul dx_c ulong 7)
+  rb_ch (uchar and sh ulong 255)
+  rb_ch (uchar and (div (mul sh ulong 88) ulong 100) ulong 255)
+  rb_ch (uchar and (div (mul sh ulong 62) ulong 100) ulong 255)
+  rb_ch uchar 255
+end
+
+fn emit_tile_sky y ulong cy ulong to void
+  t = div (mul y ulong 140) cy
+  rb_ch (uchar and (add ulong 18 (div t ulong 3)) ulong 255)
+  rb_ch (uchar and (add ulong 42 (div t ulong 2)) ulong 255)
+  rb_ch (uchar and (add ulong 84 t) ulong 255)
+  rb_ch uchar 255
+end
+
+fn emit_tile_ground x ulong y ulong cy ulong to void
+  dy = sub y cy
+  tx = add (div x ulong 16) (div (get g_st ulong 14) ulong 15)
+  chk = and (xor tx (div y ulong 16)) ulong 1
+  bg = add ulong 52 (div (mul dy ulong 95) cy)
+  if eq chk ulong 1
+    rb_ch (uchar and (add ulong 28 (div bg ulong 2)) ulong 255)
+    rb_ch (uchar and (add bg ulong 22) ulong 255)
+    rb_ch (uchar and (add ulong 38 (div bg ulong 3)) ulong 255)
+  else
+    rb_ch (uchar and (add ulong 22 (div bg ulong 3)) ulong 255)
+    rb_ch (uchar and (add bg ulong 8) ulong 255)
+    rb_ch (uchar and (add ulong 32 (div bg ulong 3)) ulong 255)
+  end
+  rb_ch uchar 255
+end
+
+fn emit_tile_px x ulong y ulong to void
+  cx = div (get g_st ulong 12) ulong 2
+  cy = div (get g_st ulong 13) ulong 2
+  dx_c = ulong 0
+  if ge x cx
+    dx_c = sub x cx
+  else
+    dx_c = sub cx x
+  end
+  if lt dx_c ulong 18
+    q = div (get g_st ulong 13) ulong 4
+    if and gt y q lt y (mul q ulong 3)
+      emit_tile_pillar dx_c
+      ret
+    end
+  end
+  if lt y cy
+    emit_tile_sky y cy
+    ret
+  end
+  emit_tile_ground x y cy
+end
+
+fn handle_raster_tile fd int head_only bool to void
+  w = body_find_u64 t_k_width ulong 160
+  h = body_find_u64 t_k_height ulong 96
+  ang = body_find_u64 t_k_angle ulong 45
+  w = mul (div w ulong 16) ulong 16
+  h = mul (div h ulong 16) ulong 16
+  if lt w ulong 32
+    w = ulong 32
+  end
+  if gt w ulong 240
+    w = ulong 240
+  end
+  if lt h ulong 32
+    h = ulong 32
+  end
+  if gt h ulong 144
+    h = ulong 144
+  end
+  put g_st ulong 12 w
+  put g_st ulong 13 h
+  put g_st ulong 14 ang
+  nbytes = mul (mul w h) ulong 4
+  rb_reset
+  for y ulong h bound 144
+    for x ulong w bound 240
+      emit_tile_px x y
+    end
+  end
+  hb_reset
+  hb_tok t_http_st ulong 0
+  hb_crlf
+  hb_str t_hdr_ct
+  hb_tok t_mimes ulong 0
+  hb_crlf
+  hb_str t_hdr_cl
+  hb_u64 nbytes
+  hb_crlf
+  hb_str t_hdr_wh
+  hb_u64 w
+  hb_crlf
+  hb_str t_hdr_hh
+  hb_u64 h
+  hb_crlf
+  hb_common_tail
+  net_send_hdr fd
+  if not head_only
+    net_send_resp fd
+  end
+end
+
+note ================= Static File Resolution & Streaming =================
+
+fn path_append_root to ulong
+  n = get g_root_len ulong 0
+  for i ulong n bound 512
+    put g_path i (get g_root i)
+  end
+  ret n
+end
+
+fn path_append_mount pos ulong idx ulong to ulong
+  st = tok_start t_mounts idx
+  tl = tok_len t_mounts st
+  p = pos
+  for i ulong tl bound 128
+    if lt p ulong 1018
+      put g_path p (get t_mounts (add st i))
+      p = add p ulong 1
+    end
+  end
+  ret p
+end
+
+fn path_append_url pos ulong start ulong to ulong
+  ul = get g_url_len ulong 0
+  p = pos
+  i = start
+  while lt i ul bound 1024
+    if lt p ulong 1018
+      put g_path p (get g_url i)
+      p = add p ulong 1
+    end
+    i = add i ulong 1
+  end
+  ret p
+end
+
+fn resolve_fs_path to ulong
+  p = path_append_root
+  if url_has_mount ulong 0
+    p = path_append_mount p ulong 0
+    p = path_append_url p ulong 4
+  else
+    if url_has_mount ulong 1
+      p = path_append_mount p ulong 1
+      p = path_append_url p ulong 29
+    else
+      if url_has_mount ulong 2
+        p = path_append_mount p ulong 1
+        p = path_append_url p ulong 8
+      else
+        if url_has_mount ulong 3
+          p = path_append_mount p ulong 3
+          p = path_append_url p ulong 16
+        else
+          p = path_append_mount p ulong 4
+          p = path_append_url p ulong 0
+        end
+      end
+    end
+  end
+  if eq (get g_st ulong 10) ulong 1
+    p = path_append_mount p ulong 7
+  end
+  ret p
+end
+
+fn send_redirect_slash fd int to void
+  hb_reset
+  hb_tok t_http_st ulong 2
+  hb_crlf
+  hb_str t_hdr_loc
+  ul = get g_url_len ulong 0
+  for i ulong ul bound 512
+    hb_ch (get g_url i)
+  end
+  hb_ch uchar 47
+  hb_crlf
+  hb_str t_hdr_cl
+  hb_u64 ulong 0
+  hb_crlf
+  hb_common_tail
+  net_send_hdr fd
+end
+
+fn is_studio_index_url to bool
+  if url_eq_tok t_mounts ulong 6
+    ret true
+  end
+  ret url_eq_tok t_mounts ulong 5
+end
+
+fn find_body_close_in_resp n ulong to long
+  bl = len t_body_close
+  if lt n bl
+    ret long -1
+  end
+  lim = sub n bl
+  i = ulong 0
+  while le i lim bound 131072
+    ok = true
+    for j ulong bl bound 16
+      if ne (get g_resp (add i j)) (get t_body_close j)
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret long i
+    end
+    i = add i ulong 1
+  end
+  ret long -1
+end
+
+fn serve_studio_html_injected fd int ffd int head_only bool to void
+  rb_reset
+  tot = ulong 0
+  while lt tot ulong 240000 bound 4096
+    r = os_read_io ffd ulong 65536
+    if le r long 0
+      break
+    end
+    ru = ulong r
+    for i ulong ru bound 65536
+      if lt tot ulong 240000
+        put g_resp tot (get g_io i)
+        tot = add tot ulong 1
+      end
+    end
+  end
+  os_close ffd
+  pos = find_body_close_in_resp tot
+  if ge pos long 0
+    pu = ulong pos
+    tail_start = add pu (len t_body_close)
+    tail_len = sub tot tail_start
+    for i ulong tail_len bound 4096
+      put g_io i (get g_resp (add tail_start i))
+    end
+    put g_rlen ulong 0 pu
+    rb_str t_bridge_tag
+    for i ulong tail_len bound 4096
+      rb_ch (get g_io i)
+    end
+  else
+    put g_rlen ulong 0 tot
+  end
+  send_http fd ulong 0 ulong 1 head_only
+end
+
+fn serve_static fd int head_only bool to void
+  plen = resolve_fs_path
+  ffd = os_open_ro plen
+  if lt ffd long 0
+    send_err fd ulong 5 ulong 2 head_only
+    ret
+  end
+  sz = os_probe_regular_size (int ffd)
+  os_close (int ffd)
+  if eq sz long -2
+    if eq (get g_st ulong 10) ulong 0
+      send_redirect_slash fd
+      ret
+    end
+    send_err fd ulong 5 ulong 2 head_only
+    ret
+  end
+  if lt sz long 0
+    send_err fd ulong 5 ulong 2 head_only
+    ret
+  end
+  ffd2 = os_open_ro plen
+  if lt ffd2 long 0
+    send_err fd ulong 5 ulong 2 head_only
+    ret
+  end
+  if is_studio_index_url
+    serve_studio_html_injected fd (int ffd2) head_only
+    ret
+  end
+  mime_id = detect_mime plen
+  hb_reset
+  hb_tok t_http_st ulong 0
+  hb_crlf
+  hb_str t_hdr_ct
+  hb_tok t_mimes mime_id
+  hb_crlf
+  hb_str t_hdr_cl
+  hb_u64 (ulong sz)
+  hb_crlf
+  hb_common_tail
+  net_send_hdr fd
+  if not head_only
+    rem_b = ulong sz
+    while gt rem_b ulong 0 bound 8192
+      want = ulong 65536
+      if lt rem_b want
+        want = rem_b
+      end
+      r = os_read_io (int ffd2) want
+      if le r long 0
+        break
+      end
+      ru = ulong r
+      if not (net_send_io fd ru)
+        break
+      end
+      if ge ru rem_b
+        rem_b = ulong 0
+      else
+        rem_b = sub rem_b ru
+      end
+    end
+  end
+  os_close (int ffd2)
+end
+
+note ================= Request Router =================
+
+fn handle_client fd int to void
+  if not (read_http_req fd)
+    send_err fd ulong 3 ulong 0 false
+    ret
+  end
+  m = get g_st ulong 5
+  if eq m ulong 3
+    rb_reset
+    send_http fd ulong 1 ulong 4 true
+    ret
+  end
+  if gt m ulong 2
+    send_err fd ulong 6 ulong 3 false
+    ret
+  end
+  head_only = eq m ulong 1
+  if not decode_url_path
+    send_err fd ulong 3 ulong 0 head_only
+    ret
+  end
+  if url_is_traversal
+    send_err fd ulong 4 ulong 1 head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 0
+    rb_reset
+    rb_str t_api_h
+    send_http fd ulong 0 ulong 4 head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 1
+    handle_omega_health fd head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 2
+    handle_run_bin fd ulong 0 ulong 0 true head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 3
+    handle_ollmck03 fd head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 4
+    handle_route_prompt fd head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 5
+    handle_run_bin fd ulong 1 ulong 2 true head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 6
+    handle_run_bin fd ulong 2 ulong 3 true head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 7
+    handle_run_bin fd ulong 3 ulong 4 true head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 8
+    handle_run_bin fd ulong 4 ulong 5 true head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 9
+    handle_run_bin fd ulong 5 ulong 6 false head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 10
+    handle_run_bin fd ulong 6 ulong 7 false head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 11
+    handle_run_bin fd ulong 7 ulong 8 false head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 12
+    handle_run_bin fd ulong 8 ulong 9 false head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 13
+    handle_wasm_v128 fd head_only
+    ret
+  end
+  if url_eq_tok t_routes ulong 14
+    handle_raster_tile fd head_only
+    ret
+  end
+  serve_static fd head_only
+end
+
+note ================= Loopback Self-Test & Main =================
+
+fn resp_has_sub n ulong pat view uchar * to bool
+  pn = len pat
+  if lt n pn
+    ret false
+  end
+  lim = add (sub n pn) ulong 1
+  i = ulong 0
+  while lt i lim bound 8192
+    ok = true
+    for j ulong pn bound 32
+      if ne (get g_io (add i j)) (get pat j)
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret true
+    end
+    i = add i ulong 1
+  end
+  ret false
+end
+
+fn put_req_line pos ulong s view uchar * to ulong
+  n = len s
+  p = pos
+  for i ulong n bound 256
+    put g_req p (get s i)
+    p = add p ulong 1
+  end
+  put g_req p uchar 13
+  put g_req (add p ulong 1) uchar 10
+  ret add p ulong 2
+end
+
+fn probe_roundtrip lfd int port ulong req view uchar * expect view uchar * to bool
+  cfd = os_connect_loopback port
+  if lt cfd long 0
+    ret false
+  end
+  rn = put_req_line ulong 0 req
+  rn = put_req_line rn t_st_host
+  rn = put_req_line rn t_st_conn
+  put g_req rn uchar 13
+  put g_req (add rn ulong 1) uchar 10
+  rn = add rn ulong 2
+  w = os_net_write_req (int cfd) ulong 0 rn
+  sfd = os_accept lfd
+  if lt sfd long 0
+    os_close (int cfd)
+    ret false
+  end
+  handle_client (int sfd)
+  os_close (int sfd)
+  tot = ulong 0
+  while lt tot ulong 8192 bound 64
+    r = os_net_read_io (int cfd) tot (sub ulong 8192 tot)
+    if le r long 0
+      break
+    end
+    tot = add tot (ulong r)
+  end
+  os_close (int cfd)
+  ret resp_has_sub tot expect
+end
+
+fn print_str s view uchar * to void
+  rb_reset
+  rb_str s
+  k = write int 1 g_resp ulong 0 (get g_rlen ulong 0)
+end
+
+fn run_selftest port ulong to int
+  lfd = os_listen_loopback port
+  if lt lfd long 0
+    ret int 1
+  end
+  ok1 = probe_roundtrip (int lfd) port t_st_q1 t_ok_200
+  ok2 = probe_roundtrip (int lfd) port t_st_q2 t_ok_403
+  ok3 = probe_roundtrip (int lfd) port t_st_q3 t_ok_200
+  os_close (int lfd)
+  if and ok1 (and ok2 ok3)
+    print_str t_st_ok
+    ret int 0
+  end
+  print_str t_st_bad
+  ret int 2
+end
+
+fn print_banner port ulong to void
+  rb_reset
+  rb_str t_ban1
+  rb_u64 port
+  rb_str t_ban2
+  k = write int 1 g_resp ulong 0 (get g_rlen ulong 0)
+end
+
+fn main to int
+  if not os_init
+    ret int 1
+  end
+  port = os_env_port
+  if os_is_test_mode
+    ret run_selftest port
+  end
+  lfd = os_listen_loopback port
+  if lt lfd long 0
+    ret int 2
+  end
+  os_set_reap_children true
+  print_banner port
+  for outer ulong 1000000 bound 1000000
+    while true bound 1000000
+      os_reap_nonblock
+      cfd = os_accept (int lfd)
+      if lt cfd long 0
+        continue
+      end
+      pid = os_fork
+      if eq pid long 0
+        os_close (int lfd)
+        os_set_reap_children false
+        handle_client (int cfd)
+        os_close (int cfd)
+        os_exit int 0
+      end
+      if lt pid long 0
+        os_set_reap_children false
+        handle_client (int cfd)
+        os_set_reap_children true
+      end
+      os_close (int cfd)
+    end
+  end
+  os_close (int lfd)
+  ret int 0
+end

@@ -1,0 +1,599 @@
+target macos
+om2
+note om/studio_backend/studio_backend_macos.om
+note 100% Pure Seeded OM-2 Darwin ARM64 OS, Socket, Streaming File & Parallel Worker Shim.
+note Compiled via Omega NG (@ng front-ir -> @ng opt -> @ng a64 macho) with zero C / zero GCC / zero Node.
+
+global g_req uchar 131072
+global g_resp uchar 262144
+global g_hdr uchar 4096
+global g_io uchar 65536
+global g_path uchar 1024
+global g_cmd uchar 2048
+global g_out uchar 32768
+global g_par_out uchar 16384
+global g_par_len ulong 4
+global g_root uchar 512
+global g_root_len ulong 1
+global g_ombin uchar 512
+global g_ombin_len ulong 1
+global g_ollm uchar 512
+global g_ollm_len ulong 1
+
+global dm_rg uchar 128
+global dm_nm uchar 256
+global dm_fn ulong 24
+global dm_mode_r uchar 4
+global dm_fp ulong 4
+global dm_pcmd uchar 2048
+
+text dm_s_socket "socket"
+text dm_s_setsockopt "setsockopt"
+text dm_s_bind "bind"
+text dm_s_listen "listen"
+text dm_s_accept "accept"
+text dm_s_connect "connect"
+text dm_s_send "send"
+text dm_s_recv "recv"
+text dm_s_close "close"
+text dm_s_open "open"
+text dm_s_read "read"
+text dm_s_getenv "getenv"
+text dm_s_atoi "atoi"
+text dm_s_clock "clock_gettime_nsec_np"
+text dm_s_signal "signal"
+text dm_s_lseek "lseek"
+text dm_s_popen "popen"
+text dm_s_fread "fread"
+text dm_s_pclose "pclose"
+text dm_s_fork "fork"
+text dm_s_exit "_exit"
+text dm_s_sysconf "sysconf"
+text dm_s_access "access"
+text dm_s_strlen "strlen"
+
+text dm_env_test "OMEGA_SERVE_TEST"
+text dm_env_port "OMEGA_PORT"
+text dm_env_root "OMEGA_REPO_ROOT"
+text dm_env_ombin "OMEGA_OM_BIN"
+text dm_env_ollm "OMEGA_OLLM_BIN"
+
+text dm_def_root "/Users/drakestapleton/workspace/verdant-engine"
+text dm_def_ombin "/Users/drakestapleton/workspace/omega-verdant/om/bin"
+text dm_def_ollm "/Users/drakestapleton/.local/opt/omega-helix/bin/ollm-macos"
+text dm_ckpt_path "/tmp/verdant-studio-ollmck03/studio_looped.ck"
+text dm_mkdir_init "mkdir -p /tmp/verdant-studio-ollmck03 && "
+text dm_init_args " init /tmp/verdant-studio-ollmck03/studio_looped.ck 256 16 16 2 32 4 4 1 10 5000 1 1 2 2 >/dev/null 2>&1"
+text dm_samp_a " sample /tmp/verdant-studio-ollmck03/studio_looped.ck 10"
+text dm_samp_b " 8 800 '"
+text dm_samp_c "' </dev/null 2>/dev/null"
+
+fn dm_p64 o ulong v ulong to void
+  for i ulong 8
+    put dm_rg (add o i) (uchar and (shr v (mul i ulong 8)) ulong 255)
+  end
+end
+
+fn dm_s32 r long to long
+  u = and (bitcast ulong r) ulong 4294967295
+  if ge u ulong 2147483648
+    ret sub (long u) long 4294967296
+  end
+  ret long u
+end
+
+fn dm_set_nm s view uchar * to void
+  n = len s
+  if gt n ulong 250
+    n = ulong 250
+  end
+  for i ulong n bound 256
+    put dm_nm i (get s i)
+  end
+  put dm_nm n uchar 0
+end
+
+fn dm_sym s view uchar * to ulong
+  dm_set_nm s
+  dm_p64 ulong 0 ulong 18446744073709551614
+  dm_p64 ulong 8 (bitcast ulong (libptr dm_nm ulong 0 ulong 256))
+  ret bitcast ulong (libcall (bitcast ulong (libfn int 1)) dm_rg ulong 0 ulong 128)
+end
+
+fn dm_getenv_ptr s view uchar * to ulong
+  dm_set_nm s
+  dm_p64 ulong 0 (bitcast ulong (libptr dm_nm ulong 0 ulong 256))
+  ret bitcast ulong (libcall (get dm_fn ulong 11) dm_rg ulong 0 ulong 128)
+end
+
+fn dm_copy_def_root to void
+  n = len dm_def_root
+  for i ulong n bound 512
+    put g_root i (get dm_def_root i)
+  end
+  put g_root n uchar 0
+  put g_root_len ulong 0 n
+end
+
+fn dm_copy_def_ombin to void
+  n = len dm_def_ombin
+  for i ulong n bound 512
+    put g_ombin i (get dm_def_ombin i)
+  end
+  put g_ombin n uchar 0
+  put g_ombin_len ulong 0 n
+end
+
+fn dm_copy_def_ollm to void
+  n = len dm_def_ollm
+  for i ulong n bound 512
+    put g_ollm i (get dm_def_ollm i)
+  end
+  put g_ollm n uchar 0
+  put g_ollm_len ulong 0 n
+end
+
+fn os_init to bool
+  put dm_fn ulong 0 (dm_sym dm_s_socket)
+  put dm_fn ulong 1 (dm_sym dm_s_setsockopt)
+  put dm_fn ulong 2 (dm_sym dm_s_bind)
+  put dm_fn ulong 3 (dm_sym dm_s_listen)
+  put dm_fn ulong 4 (dm_sym dm_s_accept)
+  put dm_fn ulong 5 (dm_sym dm_s_connect)
+  put dm_fn ulong 6 (dm_sym dm_s_send)
+  put dm_fn ulong 7 (dm_sym dm_s_recv)
+  put dm_fn ulong 8 (dm_sym dm_s_close)
+  put dm_fn ulong 9 (dm_sym dm_s_open)
+  put dm_fn ulong 10 (dm_sym dm_s_read)
+  put dm_fn ulong 11 (dm_sym dm_s_getenv)
+  put dm_fn ulong 12 (dm_sym dm_s_atoi)
+  put dm_fn ulong 13 (dm_sym dm_s_clock)
+  put dm_fn ulong 14 (dm_sym dm_s_signal)
+  put dm_fn ulong 15 (dm_sym dm_s_lseek)
+  put dm_fn ulong 16 (dm_sym dm_s_popen)
+  put dm_fn ulong 17 (dm_sym dm_s_fread)
+  put dm_fn ulong 18 (dm_sym dm_s_pclose)
+  put dm_fn ulong 19 (dm_sym dm_s_fork)
+  put dm_fn ulong 20 (dm_sym dm_s_exit)
+  put dm_fn ulong 21 (dm_sym dm_s_sysconf)
+  put dm_fn ulong 22 (dm_sym dm_s_access)
+  put dm_fn ulong 23 (dm_sym dm_s_strlen)
+  for i ulong 24
+    if eq (get dm_fn i) ulong 0
+      ret false
+    end
+  end
+  put dm_mode_r ulong 0 uchar 114
+  put dm_mode_r ulong 1 uchar 0
+  dm_copy_def_root
+  dm_copy_def_ombin
+  dm_copy_def_ollm
+  note Ignore SIGPIPE (13) with SIG_IGN (1)
+  dm_p64 ulong 0 ulong 13
+  dm_p64 ulong 8 ulong 1
+  ig = libcall (get dm_fn ulong 14) dm_rg ulong 0 ulong 128
+  ret true
+end
+
+fn os_set_reap_children enable bool to void
+  note Darwin SIGCHLD = 20; SIG_IGN = 1; SIG_DFL = 0
+  dm_p64 ulong 0 ulong 20
+  if enable
+    dm_p64 ulong 8 ulong 1
+  else
+    dm_p64 ulong 8 ulong 0
+  end
+  ig = libcall (get dm_fn ulong 14) dm_rg ulong 0 ulong 128
+end
+
+fn os_reap_nonblock to void
+  note Darwin uses SIGCHLD=SIG_IGN in parent; no-op here.
+end
+
+fn os_now_ns to ulong
+  dm_p64 ulong 0 ulong 8
+  ret bitcast ulong (libcall (get dm_fn ulong 13) dm_rg ulong 0 ulong 128)
+end
+
+fn os_cpu_count to ulong
+  note Darwin _SC_NPROCESSORS_ONLN = 58
+  dm_p64 ulong 0 ulong 58
+  n = libcall (get dm_fn ulong 21) dm_rg ulong 0 ulong 128
+  if gt n long 0
+    ret ulong n
+  end
+  ret ulong 4
+end
+
+fn os_is_test_mode to bool
+  p = dm_getenv_ptr dm_env_test
+  if eq p ulong 0
+    ret false
+  end
+  dm_p64 ulong 0 p
+  v = dm_s32 (libcall (get dm_fn ulong 12) dm_rg ulong 0 ulong 128)
+  ret ne v long 0
+end
+
+fn os_env_port to ulong
+  p = dm_getenv_ptr dm_env_port
+  if eq p ulong 0
+    ret ulong 3080
+  end
+  dm_p64 ulong 0 p
+  v = dm_s32 (libcall (get dm_fn ulong 12) dm_rg ulong 0 ulong 128)
+  if and ge v long 1024 le v long 65535
+    ret ulong v
+  end
+  ret ulong 3080
+end
+
+fn os_fork to long
+  ret dm_s32 (libcall (get dm_fn ulong 19) dm_rg ulong 0 ulong 128)
+end
+
+fn os_exit code int to void
+  dm_p64 ulong 0 (ulong code)
+  r = libcall (get dm_fn ulong 20) dm_rg ulong 0 ulong 128
+end
+
+fn os_close fd int to void
+  dm_p64 ulong 0 (ulong fd)
+  r = libcall (get dm_fn ulong 8) dm_rg ulong 0 ulong 128
+end
+
+fn os_file_exists plen ulong to bool
+  if or eq plen ulong 0 ge plen ulong 1020
+    ret false
+  end
+  put g_path plen uchar 0
+  dm_p64 ulong 0 (bitcast ulong (libptr g_path ulong 0 (add plen ulong 1)))
+  dm_p64 ulong 8 ulong 0
+  r = dm_s32 (libcall (get dm_fn ulong 22) dm_rg ulong 0 ulong 128)
+  ret eq r long 0
+end
+
+fn dm_setsockopt_one fd int opt ulong to long
+  one = new uchar 4 0
+  put one ulong 0 uchar 1
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 ulong 65535
+  dm_p64 ulong 16 opt
+  dm_p64 ulong 24 (bitcast ulong (libptr one ulong 0 ulong 4))
+  dm_p64 ulong 32 ulong 4
+  ret dm_s32 (libcall (get dm_fn ulong 1) dm_rg ulong 0 ulong 128)
+end
+
+fn os_listen_loopback port ulong to long
+  sa = new uchar 16 0
+  dm_p64 ulong 0 ulong 2
+  dm_p64 ulong 8 ulong 1
+  dm_p64 ulong 16 ulong 0
+  fd = dm_s32 (libcall (get dm_fn ulong 0) dm_rg ulong 0 ulong 128)
+  if lt fd long 0
+    ret fd
+  end
+  r1 = dm_setsockopt_one (int fd) ulong 4
+  put sa ulong 0 uchar 16
+  put sa ulong 1 uchar 2
+  put sa ulong 2 (uchar and (shr port ulong 8) ulong 255)
+  put sa ulong 3 (uchar and port ulong 255)
+  put sa ulong 4 uchar 127
+  put sa ulong 5 uchar 0
+  put sa ulong 6 uchar 0
+  put sa ulong 7 uchar 1
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr sa ulong 0 ulong 16))
+  dm_p64 ulong 16 ulong 16
+  r2 = dm_s32 (libcall (get dm_fn ulong 2) dm_rg ulong 0 ulong 128)
+  if ne r2 long 0
+    os_close (int fd)
+    ret r2
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 ulong 64
+  r3 = dm_s32 (libcall (get dm_fn ulong 3) dm_rg ulong 0 ulong 128)
+  if ne r3 long 0
+    os_close (int fd)
+    ret r3
+  end
+  ret fd
+end
+
+fn os_accept lfd int to long
+  dm_p64 ulong 0 (ulong lfd)
+  dm_p64 ulong 8 ulong 0
+  dm_p64 ulong 16 ulong 0
+  cfd = dm_s32 (libcall (get dm_fn ulong 4) dm_rg ulong 0 ulong 128)
+  if ge cfd long 0
+    rs = dm_setsockopt_one (int cfd) ulong 4130
+  end
+  ret cfd
+end
+
+fn os_connect_loopback port ulong to long
+  sa = new uchar 16 0
+  dm_p64 ulong 0 ulong 2
+  dm_p64 ulong 8 ulong 1
+  dm_p64 ulong 16 ulong 0
+  fd = dm_s32 (libcall (get dm_fn ulong 0) dm_rg ulong 0 ulong 128)
+  if lt fd long 0
+    ret fd
+  end
+  rs = dm_setsockopt_one (int fd) ulong 4130
+  put sa ulong 0 uchar 16
+  put sa ulong 1 uchar 2
+  put sa ulong 2 (uchar and (shr port ulong 8) ulong 255)
+  put sa ulong 3 (uchar and port ulong 255)
+  put sa ulong 4 uchar 127
+  put sa ulong 5 uchar 0
+  put sa ulong 6 uchar 0
+  put sa ulong 7 uchar 1
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr sa ulong 0 ulong 16))
+  dm_p64 ulong 16 ulong 16
+  cr = dm_s32 (libcall (get dm_fn ulong 5) dm_rg ulong 0 ulong 128)
+  if lt cr long 0
+    os_close (int fd)
+    ret cr
+  end
+  ret fd
+end
+
+fn os_net_read_req fd int off ulong n ulong to long
+  if eq n ulong 0
+    ret long 0
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr g_req off n))
+  dm_p64 ulong 16 n
+  dm_p64 ulong 24 ulong 0
+  ret libcall (get dm_fn ulong 7) dm_rg ulong 0 ulong 128
+end
+
+fn os_net_read_io fd int off ulong n ulong to long
+  if eq n ulong 0
+    ret long 0
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr g_io off n))
+  dm_p64 ulong 16 n
+  dm_p64 ulong 24 ulong 0
+  ret libcall (get dm_fn ulong 7) dm_rg ulong 0 ulong 128
+end
+
+fn os_net_write_hdr fd int off ulong n ulong to long
+  if eq n ulong 0
+    ret long 0
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr g_hdr off n))
+  dm_p64 ulong 16 n
+  dm_p64 ulong 24 ulong 0
+  ret libcall (get dm_fn ulong 6) dm_rg ulong 0 ulong 128
+end
+
+fn os_net_write_resp fd int off ulong n ulong to long
+  if eq n ulong 0
+    ret long 0
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr g_resp off n))
+  dm_p64 ulong 16 n
+  dm_p64 ulong 24 ulong 0
+  ret libcall (get dm_fn ulong 6) dm_rg ulong 0 ulong 128
+end
+
+fn os_net_write_req fd int off ulong n ulong to long
+  if eq n ulong 0
+    ret long 0
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr g_req off n))
+  dm_p64 ulong 16 n
+  dm_p64 ulong 24 ulong 0
+  ret libcall (get dm_fn ulong 6) dm_rg ulong 0 ulong 128
+end
+
+fn os_net_write_io fd int off ulong n ulong to long
+  if eq n ulong 0
+    ret long 0
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr g_io off n))
+  dm_p64 ulong 16 n
+  dm_p64 ulong 24 ulong 0
+  ret libcall (get dm_fn ulong 6) dm_rg ulong 0 ulong 128
+end
+
+fn os_open_ro plen ulong to long
+  if or eq plen ulong 0 ge plen ulong 1020
+    ret long -1
+  end
+  put g_path plen uchar 0
+  dm_p64 ulong 0 (bitcast ulong (libptr g_path ulong 0 (add plen ulong 1)))
+  dm_p64 ulong 8 ulong 0
+  dm_p64 ulong 16 ulong 0
+  ret dm_s32 (libcall (get dm_fn ulong 9) dm_rg ulong 0 ulong 128)
+end
+
+fn os_read_io fd int n ulong to long
+  if eq n ulong 0
+    ret long 0
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 (bitcast ulong (libptr g_io ulong 0 n))
+  dm_p64 ulong 16 n
+  ret libcall (get dm_fn ulong 10) dm_rg ulong 0 ulong 128
+end
+
+fn os_probe_regular_size fd int to long
+  note Read 1 byte first: EISDIR returns < 0 on directories, >= 0 on regular files.
+  r = os_read_io fd ulong 1
+  if lt r long 0
+    ret long -2
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 ulong 0
+  dm_p64 ulong 16 ulong 2
+  sz = libcall (get dm_fn ulong 15) dm_rg ulong 0 ulong 128
+  if lt sz long 0
+    ret long -1
+  end
+  dm_p64 ulong 0 (ulong fd)
+  dm_p64 ulong 8 ulong 0
+  dm_p64 ulong 16 ulong 0
+  z = libcall (get dm_fn ulong 15) dm_rg ulong 0 ulong 128
+  ret sz
+end
+
+fn os_run_cmd clen ulong max_out ulong to long
+  if or eq clen ulong 0 ge clen ulong 2040
+    ret long -1
+  end
+  put g_cmd clen uchar 0
+  dm_p64 ulong 0 (bitcast ulong (libptr g_cmd ulong 0 (add clen ulong 1)))
+  dm_p64 ulong 8 (bitcast ulong (libptr dm_mode_r ulong 0 ulong 2))
+  fp = bitcast ulong (libcall (get dm_fn ulong 16) dm_rg ulong 0 ulong 128)
+  if eq fp ulong 0
+    ret long -1
+  end
+  tot = ulong 0
+  lim = max_out
+  if gt lim ulong 32760
+    lim = ulong 32760
+  end
+  while lt tot lim bound 4096
+    rem_b = sub lim tot
+    dm_p64 ulong 0 (bitcast ulong (libptr g_out tot rem_b))
+    dm_p64 ulong 8 ulong 1
+    dm_p64 ulong 16 rem_b
+    dm_p64 ulong 24 fp
+    got = bitcast ulong (libcall (get dm_fn ulong 17) dm_rg ulong 0 ulong 128)
+    if eq got ulong 0
+      break
+    end
+    tot = add tot got
+  end
+  dm_p64 ulong 0 fp
+  rc = dm_s32 (libcall (get dm_fn ulong 18) dm_rg ulong 0 ulong 128)
+  ret long tot
+end
+
+fn dm_pcmd_ch pos ulong c uchar to ulong
+  if lt pos ulong 2040
+    put dm_pcmd pos c
+    ret add pos ulong 1
+  end
+  ret pos
+end
+
+fn dm_pcmd_str pos ulong s view uchar * to ulong
+  n = len s
+  p = pos
+  for i ulong n bound 512
+    p = dm_pcmd_ch p (get s i)
+  end
+  ret p
+end
+
+fn dm_pcmd_ollm pos ulong to ulong
+  n = get g_ollm_len ulong 0
+  p = pos
+  for i ulong n bound 512
+    p = dm_pcmd_ch p (get g_ollm i)
+  end
+  ret p
+end
+
+fn dm_ensure_ckpt to bool
+  n = len dm_ckpt_path
+  for i ulong n bound 512
+    put g_path i (get dm_ckpt_path i)
+  end
+  if os_file_exists n
+    ret true
+  end
+  p = ulong 0
+  p = dm_pcmd_str p dm_mkdir_init
+  p = dm_pcmd_ollm p
+  p = dm_pcmd_str p dm_init_args
+  for i ulong p bound 2048
+    put g_cmd i (get dm_pcmd i)
+  end
+  r = os_run_cmd p ulong 256
+  ret os_file_exists n
+end
+
+fn dm_build_ollm_cmd w ulong p_off ulong p_len ulong to ulong
+  p = ulong 0
+  p = dm_pcmd_ollm p
+  p = dm_pcmd_str p dm_samp_a
+  p = dm_pcmd_ch p (uchar add ulong 49 w)
+  p = dm_pcmd_str p dm_samp_b
+  for i ulong p_len bound 128
+    c = get g_req (add p_off i)
+    ok = false
+    if and ge c uchar 65 le c uchar 90
+      ok = true
+    end
+    if and ge c uchar 97 le c uchar 122
+      ok = true
+    end
+    if and ge c uchar 48 le c uchar 57
+      ok = true
+    end
+    if or eq c uchar 32 (or eq c uchar 45 (or eq c uchar 95 (or eq c uchar 46 eq c uchar 58)))
+      ok = true
+    end
+    if ok
+      p = dm_pcmd_ch p c
+    else
+      p = dm_pcmd_ch p uchar 32
+    end
+  end
+  p = dm_pcmd_str p dm_samp_c
+  put dm_pcmd p uchar 0
+  ret p
+end
+
+fn os_run_par4_ollm p_off ulong p_len ulong to long
+  note Launch all 4 OLLMCK03 Looped-Core workers concurrently (n_tok=8 >= 4 each, zero k=1).
+  if not dm_ensure_ckpt
+    ret long -1
+  end
+  for w ulong 4
+    put dm_fp w ulong 0
+    put g_par_len w ulong 0
+  end
+  for w ulong 4
+    cl = dm_build_ollm_cmd w p_off p_len
+    dm_p64 ulong 0 (bitcast ulong (libptr dm_pcmd ulong 0 (add cl ulong 1)))
+    dm_p64 ulong 8 (bitcast ulong (libptr dm_mode_r ulong 0 ulong 2))
+    fp = bitcast ulong (libcall (get dm_fn ulong 16) dm_rg ulong 0 ulong 128)
+    put dm_fp w fp
+  end
+  for w ulong 4
+    fp = get dm_fp w
+    if ne fp ulong 0
+      base = mul w ulong 4096
+      tot = ulong 0
+      while lt tot ulong 4000 bound 256
+        rem_b = sub ulong 4000 tot
+        dm_p64 ulong 0 (bitcast ulong (libptr g_par_out (add base tot) rem_b))
+        dm_p64 ulong 8 ulong 1
+        dm_p64 ulong 16 rem_b
+        dm_p64 ulong 24 fp
+        got = bitcast ulong (libcall (get dm_fn ulong 17) dm_rg ulong 0 ulong 128)
+        if eq got ulong 0
+          break
+        end
+        tot = add tot got
+      end
+      put g_par_len w tot
+      dm_p64 ulong 0 fp
+      rc = dm_s32 (libcall (get dm_fn ulong 18) dm_rg ulong 0 ulong 128)
+    end
+  end
+  ret long 4
+end

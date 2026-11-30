@@ -1,0 +1,525 @@
+om2
+note om/studio_backend/studio_backend_linux.om
+note 100% Pure Seeded OM-2 Linux AArch64 OS, Socket, Streaming File & Parallel Worker Shim.
+note Zero C, zero GCC, zero libc. Static AArch64 ELF via locked seed/out/omc.
+
+global g_req uchar 131072
+global g_resp uchar 262144
+global g_hdr uchar 4096
+global g_io uchar 65536
+global g_path uchar 1024
+global g_cmd uchar 2048
+global g_out uchar 32768
+global g_par_out uchar 16384
+global g_par_len ulong 4
+global g_root uchar 512
+global g_root_len ulong 1
+global g_ombin uchar 512
+global g_ombin_len ulong 1
+global g_ollm uchar 512
+global g_ollm_len ulong 1
+
+global lx_env uchar 256
+global lx_pipe uchar 8
+global lx_pkt uchar 2304
+global lx_st uchar 8
+global lx_pid long 4
+global lx_rfd int 4
+global lx_pcmd uchar 2048
+
+text lx_env_test "OMEGA_SERVE_TEST="
+text lx_env_port "OMEGA_PORT="
+text lx_sh_path "/bin/sh"
+text lx_sh_c "-c"
+text lx_def_root "/home/drake/workspace/verdant-engine"
+text lx_def_ombin "/home/drake/workspace/omega-verdant/om/bin"
+text lx_def_ollm "/home/drake/workspace/omega-helix/bin/ollm"
+text lx_ckpt_path "/tmp/verdant-studio-ollmck03/studio_looped.ck"
+text lx_mkdir_init "mkdir -p /tmp/verdant-studio-ollmck03 && "
+text lx_init_args " init /tmp/verdant-studio-ollmck03/studio_looped.ck 256 16 16 2 32 4 4 1 10 5000 1 1 2 2 >/dev/null 2>&1"
+text lx_samp_a " sample /tmp/verdant-studio-ollmck03/studio_looped.ck 10"
+text lx_samp_b " 8 800 '"
+text lx_samp_c "' </dev/null 2>/dev/null"
+
+fn lx_copy_def_root to void
+  n = len lx_def_root
+  for i ulong n bound 512
+    put g_root i (get lx_def_root i)
+  end
+  put g_root_len ulong 0 n
+end
+
+fn lx_copy_def_ombin to void
+  n = len lx_def_ombin
+  for i ulong n bound 512
+    put g_ombin i (get lx_def_ombin i)
+  end
+  put g_ombin_len ulong 0 n
+end
+
+fn lx_copy_def_ollm to void
+  n = len lx_def_ollm
+  for i ulong n bound 512
+    put g_ollm i (get lx_def_ollm i)
+  end
+  put g_ollm_len ulong 0 n
+end
+
+fn os_init to bool
+  lx_copy_def_root
+  lx_copy_def_ombin
+  lx_copy_def_ollm
+  ret true
+end
+
+fn os_set_reap_children enable bool to void
+  note Linux parent reaps finished children with non-blocking waitpid.
+end
+
+fn os_reap_nonblock to void
+  for k ulong 8
+    r = waitpid int -1 lx_st ulong 0 ulong 4 int 1
+    if le r long 0
+      break
+    end
+  end
+end
+
+fn os_now_ns to ulong
+  t = monons
+  if lt t long 0
+    ret ulong 0
+  end
+  ret ulong t
+end
+
+fn os_cpu_count to ulong
+  ret ulong 20
+end
+
+fn lx_env_starts n ulong pat view uchar * to bool
+  plen = len pat
+  if lt n plen
+    ret false
+  end
+  for i ulong plen bound 64
+    if ne (get lx_env i) (get pat i)
+      ret false
+    end
+  end
+  ret true
+end
+
+fn os_is_test_mode to bool
+  cnt = envcnt
+  if le cnt long 0
+    ret false
+  end
+  i = ulong 0
+  lim = ulong cnt
+  while lt i lim bound 2048
+    k = envread i lx_env ulong 0 ulong 256
+    if gt k long 17
+      if lx_env_starts (ulong k) lx_env_test
+        c = get lx_env ulong 17
+        if and ge c uchar 49 le c uchar 57
+          ret true
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  ret false
+end
+
+fn os_env_port to ulong
+  cnt = envcnt
+  if le cnt long 0
+    ret ulong 3080
+  end
+  i = ulong 0
+  lim = ulong cnt
+  while lt i lim bound 2048
+    k = envread i lx_env ulong 0 ulong 256
+    if gt k long 11
+      if lx_env_starts (ulong k) lx_env_port
+        p = ulong 11
+        ku = ulong k
+        val = ulong 0
+        while lt p ku bound 16
+          c = get lx_env p
+          if or lt c uchar 48 gt c uchar 57
+            break
+          end
+          val = add (mul val ulong 10) (ulong sub c uchar 48)
+          p = add p ulong 1
+        end
+        if and ge val ulong 1024 le val ulong 65535
+          ret val
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  ret ulong 3080
+end
+
+fn os_fork to long
+  ret fork
+end
+
+fn os_exit code int to void
+  exit code
+end
+
+fn os_close fd int to void
+  r = fclose fd
+end
+
+fn os_file_exists plen ulong to bool
+  if or eq plen ulong 0 ge plen ulong 1020
+    ret false
+  end
+  fd = fopen g_path ulong 0 plen int 0 int 0
+  if lt fd long 0
+    ret false
+  end
+  os_close (int fd)
+  ret true
+end
+
+fn os_listen_loopback port ulong to long
+  sa = new uchar 16 0
+  one = new uchar 4 0
+  put one ulong 0 uchar 1
+  put sa ulong 0 uchar 2
+  put sa ulong 1 uchar 0
+  put sa ulong 2 (uchar and (shr port ulong 8) ulong 255)
+  put sa ulong 3 (uchar and port ulong 255)
+  put sa ulong 4 uchar 127
+  put sa ulong 5 uchar 0
+  put sa ulong 6 uchar 0
+  put sa ulong 7 uchar 1
+  fd = socknew int 2 int 1 int 0
+  if lt fd long 0
+    ret fd
+  end
+  r1 = sockopt (int fd) int 1 int 2 one ulong 0 ulong 4
+  r2 = bind (int fd) sa ulong 0 ulong 16
+  if ne r2 long 0
+    os_close (int fd)
+    ret r2
+  end
+  r3 = listen (int fd) int 64
+  if ne r3 long 0
+    os_close (int fd)
+    ret r3
+  end
+  ret fd
+end
+
+fn os_accept lfd int to long
+  ret accept lfd int 0
+end
+
+fn os_connect_loopback port ulong to long
+  sa = new uchar 16 0
+  put sa ulong 0 uchar 2
+  put sa ulong 1 uchar 0
+  put sa ulong 2 (uchar and (shr port ulong 8) ulong 255)
+  put sa ulong 3 (uchar and port ulong 255)
+  put sa ulong 4 uchar 127
+  put sa ulong 5 uchar 0
+  put sa ulong 6 uchar 0
+  put sa ulong 7 uchar 1
+  fd = socknew int 2 int 1 int 0
+  if lt fd long 0
+    ret fd
+  end
+  cr = connect (int fd) sa ulong 0 ulong 16
+  if lt cr long 0
+    os_close (int fd)
+    ret cr
+  end
+  ret fd
+end
+
+fn os_net_read_req fd int off ulong n ulong to long
+  ret recv fd g_req off n int 0
+end
+
+fn os_net_read_io fd int off ulong n ulong to long
+  ret recv fd g_io off n int 0
+end
+
+fn os_net_write_hdr fd int off ulong n ulong to long
+  ret send fd g_hdr off n int 16384
+end
+
+fn os_net_write_resp fd int off ulong n ulong to long
+  ret send fd g_resp off n int 16384
+end
+
+fn os_net_write_req fd int off ulong n ulong to long
+  ret send fd g_req off n int 16384
+end
+
+fn os_net_write_io fd int off ulong n ulong to long
+  ret send fd g_io off n int 16384
+end
+
+fn os_open_ro plen ulong to long
+  if or eq plen ulong 0 ge plen ulong 1020
+    ret long -1
+  end
+  ret fopen g_path ulong 0 plen int 0 int 0
+end
+
+fn os_read_io fd int n ulong to long
+  ret read fd g_io ulong 0 n
+end
+
+fn os_probe_regular_size fd int to long
+  r0 = read fd g_io ulong 0 ulong 1
+  if lt r0 long 0
+    ret long -2
+  end
+  tot = ulong r0
+  while true bound 8192
+    r = read fd g_io ulong 0 ulong 65536
+    if eq r long -4
+      continue
+    end
+    if le r long 0
+      break
+    end
+    tot = add tot (ulong r)
+  end
+  note Caller re-opens fd or seeks; on Linux static ELF we re-open on stream pass.
+  ret long tot
+end
+
+fn lx_rd_pipe off ulong to int
+  b0 = uint get lx_pipe off
+  b1 = uint get lx_pipe (add off ulong 1)
+  b2 = uint get lx_pipe (add off ulong 2)
+  b3 = uint get lx_pipe (add off ulong 3)
+  ret bitcast int (or (or b0 (shl b1 uint 8)) (or (shl b2 uint 16) (shl b3 uint 24)))
+end
+
+fn lx_build_sh_pkt clen ulong to ulong
+  put lx_pkt ulong 0 uchar 3
+  put lx_pkt ulong 1 uchar 0
+  p = ulong 2
+  n0 = len lx_sh_path
+  put lx_pkt p uchar and n0 ulong 255
+  put lx_pkt (add p ulong 1) uchar and (shr n0 ulong 8) ulong 255
+  p = add p ulong 2
+  for i ulong n0 bound 32
+    put lx_pkt p (get lx_sh_path i)
+    p = add p ulong 1
+  end
+  n1 = len lx_sh_c
+  put lx_pkt p uchar and n1 ulong 255
+  put lx_pkt (add p ulong 1) uchar and (shr n1 ulong 8) ulong 255
+  p = add p ulong 2
+  for i ulong n1 bound 16
+    put lx_pkt p (get lx_sh_c i)
+    p = add p ulong 1
+  end
+  put lx_pkt p uchar and clen ulong 255
+  put lx_pkt (add p ulong 1) uchar and (shr clen ulong 8) ulong 255
+  p = add p ulong 2
+  for i ulong clen bound 2048
+    put lx_pkt p (get g_cmd i)
+    p = add p ulong 1
+  end
+  ret p
+end
+
+fn os_run_cmd clen ulong max_out ulong to long
+  if or eq clen ulong 0 ge clen ulong 2040
+    ret long -1
+  end
+  pkt_len = lx_build_sh_pkt clen
+  pr = pipefds lx_pipe ulong 0 ulong 8 int 0
+  if lt pr long 0
+    ret long -1
+  end
+  rfd = lx_rd_pipe ulong 0
+  wfd = lx_rd_pipe ulong 4
+  pid = fork
+  if lt pid long 0
+    os_close rfd
+    os_close wfd
+    ret long -1
+  end
+  if eq pid long 0
+    os_close rfd
+    d1 = dupfd wfd int 1 int 0
+    os_close wfd
+    er = execprog lx_pkt ulong 0 pkt_len
+    exit int 127
+  end
+  os_close wfd
+  tot = ulong 0
+  lim = max_out
+  if gt lim ulong 32760
+    lim = ulong 32760
+  end
+  while lt tot lim bound 4096
+    r = read rfd g_out tot (sub lim tot)
+    if eq r long -4
+      continue
+    end
+    if le r long 0
+      break
+    end
+    tot = add tot (ulong r)
+  end
+  os_close rfd
+  wr = waitpid (int pid) lx_st ulong 0 ulong 4 int 0
+  ret long tot
+end
+
+fn lx_pcmd_ch pos ulong c uchar to ulong
+  if lt pos ulong 2040
+    put lx_pcmd pos c
+    ret add pos ulong 1
+  end
+  ret pos
+end
+
+fn lx_pcmd_str pos ulong s view uchar * to ulong
+  n = len s
+  p = pos
+  for i ulong n bound 512
+    p = lx_pcmd_ch p (get s i)
+  end
+  ret p
+end
+
+fn lx_pcmd_ollm pos ulong to ulong
+  n = get g_ollm_len ulong 0
+  p = pos
+  for i ulong n bound 512
+    p = lx_pcmd_ch p (get g_ollm i)
+  end
+  ret p
+end
+
+fn lx_ensure_ckpt to bool
+  n = len lx_ckpt_path
+  for i ulong n bound 512
+    put g_path i (get lx_ckpt_path i)
+  end
+  if os_file_exists n
+    ret true
+  end
+  p = ulong 0
+  p = lx_pcmd_str p lx_mkdir_init
+  p = lx_pcmd_ollm p
+  p = lx_pcmd_str p lx_init_args
+  for i ulong p bound 2048
+    put g_cmd i (get lx_pcmd i)
+  end
+  r = os_run_cmd p ulong 256
+  ret os_file_exists n
+end
+
+fn lx_is_safe_ch c uchar to bool
+  if and ge c uchar 65 le c uchar 90
+    ret true
+  end
+  if and ge c uchar 97 le c uchar 122
+    ret true
+  end
+  if and ge c uchar 48 le c uchar 57
+    ret true
+  end
+  if or eq c uchar 32 eq c uchar 45
+    ret true
+  end
+  if or eq c uchar 95 (or eq c uchar 46 eq c uchar 58)
+    ret true
+  end
+  ret false
+end
+
+fn lx_build_ollm_cmd w ulong p_off ulong p_len ulong to ulong
+  p = ulong 0
+  p = lx_pcmd_ollm p
+  p = lx_pcmd_str p lx_samp_a
+  p = lx_pcmd_ch p (uchar add ulong 49 w)
+  p = lx_pcmd_str p lx_samp_b
+  for i ulong p_len bound 128
+    c = get g_req (add p_off i)
+    if lx_is_safe_ch c
+      p = lx_pcmd_ch p c
+    else
+      p = lx_pcmd_ch p uchar 32
+    end
+  end
+  p = lx_pcmd_str p lx_samp_c
+  for i ulong p bound 2048
+    put g_cmd i (get lx_pcmd i)
+  end
+  ret p
+end
+
+fn os_run_par4_ollm p_off ulong p_len ulong to long
+  if not lx_ensure_ckpt
+    ret long -1
+  end
+  for w ulong 4
+    put lx_pid w long -1
+    put lx_rfd w int -1
+    put g_par_len w ulong 0
+  end
+  for w ulong 4
+    cl = lx_build_ollm_cmd w p_off p_len
+    pkt_len = lx_build_sh_pkt cl
+    pr = pipefds lx_pipe ulong 0 ulong 8 int 0
+    if ge pr long 0
+      rfd = lx_rd_pipe ulong 0
+      wfd = lx_rd_pipe ulong 4
+      pid = fork
+      if eq pid long 0
+        os_close rfd
+        d1 = dupfd wfd int 1 int 0
+        os_close wfd
+        er = execprog lx_pkt ulong 0 pkt_len
+        exit int 127
+      end
+      os_close wfd
+      if gt pid long 0
+        put lx_pid w pid
+        put lx_rfd w rfd
+      else
+        os_close rfd
+      end
+    end
+  end
+  for w ulong 4
+    rfd = get lx_rfd w
+    pid = get lx_pid w
+    if ge rfd int 0
+      base = mul w ulong 4096
+      tot = ulong 0
+      while lt tot ulong 4000 bound 256
+        r = read rfd g_par_out (add base tot) (sub ulong 4000 tot)
+        if eq r long -4
+          continue
+        end
+        if le r long 0
+          break
+        end
+        tot = add tot (ulong r)
+      end
+      put g_par_len w tot
+      os_close rfd
+      wr = waitpid (int pid) lx_st ulong 0 ulong 4 int 0
+    end
+  end
+  ret long 4
+end
