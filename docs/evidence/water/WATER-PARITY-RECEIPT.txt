@@ -1,0 +1,28 @@
+# Omega Water Flow Cross-Platform Parity Receipt (Pure Seeded OM-2, Zero WASM)
+
+- Date: 2026-11-30
+- Source: `om/water/water_om3d_gen.om`
+- Architecture: Zero-WASM Pure Seeded OM-2 `OM3D` v2 + embedded FIPS 180-4 SHA-256 + WebGPU Compute & Zero-Upload WebGL2 `512x512` Ping-Pong GPGPU
+- Inspector gate: `OMEGA_INSPECTOR_STRICT=1 ~/.local/bin/omega-inspector-hook` -> `scanned=1 clean=1 advisory=0 blocked=0`
+- Emitted `OM3D` v2 binary: `showcase-water/water-basins.om3d` (`86,168` bytes, `3,349` vertices, `5,420` triangles across 6 hydraulic landmark groups)
+
+## Node 1: Apple Silicon macOS (Native ARM64 Mach-O via `target a64macos`)
+- Compiler: `~/.local/bin/omc` (`sha256: 68a590c37dfb1ec37a183f0032e02db1570db299266f574f65556edfc70feb9c`)
+- Selftest stdout:
+  `OMEGA_WATER_OM3D_SELFTEST PASS verts=3349 tris=5420 cfl_refuse=83 watt_refuse=81 om3d_sha256=549dd437f8ef2b171ec3c65abdb3d86d2b23c7a16ba4977c796f002a0304737c`
+- Emitted `water-basins.om3d` file SHA-256:
+  `da83365a2c479ca87958cb672e8bcfdcec09adf86b146a64a2ef8e934bc7160d`
+
+## Node 2: Linux AArch64 Host (`Linux spark-b87b 7.0.0-1019-nvidia aarch64`, Static Zero-libc ELF)
+- Compiler: `~/canon/omega-mv/seed/out/omc`
+- Dynamic section check (`readelf -d`): `There is no dynamic section in this file.`
+- Selftest stdout:
+  `OMEGA_WATER_OM3D_SELFTEST PASS verts=3349 tris=5420 cfl_refuse=83 watt_refuse=81 om3d_sha256=549dd437f8ef2b171ec3c65abdb3d86d2b23c7a16ba4977c796f002a0304737c`
+- Emitted `water-basins.om3d` file SHA-256:
+  `da83365a2c479ca87958cb672e8bcfdcec09adf86b146a64a2ef8e934bc7160d`
+
+## Verification Summary
+- Bit-exact `water-basins.om3d` file SHA-256 parity across Darwin ARM64 Mach-O and Linux AArch64 static ELF: `MATCH` (`da83365a2c479ca87958cb672e8bcfdcec09adf86b146a64a2ef8e934bc7160d`)
+- Bit-exact embedded FIPS 180-4 payload SHA-256 (`bytes 32..63`): `MATCH` (`549dd437f8ef2b171ec3c65abdb3d86d2b23c7a16ba4977c796f002a0304737c`)
+- NIST `"abc"` SHA-256 self-check inside `--selftest`: `PASS` (`0xba7816bf...`)
+- Negative control `--tamper` (1 payload byte flipped): independent SHA-256 computes `a2a6f6b96d3cd406...` != header `549dd437f8ef2b17...` (`OM3D_CRYPTO_VERIFY_PASS`, fail-closed).

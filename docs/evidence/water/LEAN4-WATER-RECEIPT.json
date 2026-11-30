@@ -1,0 +1,49 @@
+{
+  "spec": "omega-verdant/lean4-receipt/1",
+  "date": "2026-11-30",
+  "toolchain": "leanprover/lean4:v4.35.0",
+  "proof_file": "docs/proofs/WaterFlowSafety.lean",
+  "verdict": "PASS",
+  "sorry_count": 0,
+  "native_decide_count": 0,
+  "axioms": [
+    "propext",
+    "Quot.sound"
+  ],
+  "theorems_proved": [
+    "OmegaWaterFlow.swe_depth_positive",
+    "OmegaWaterFlow.conservative_channel_mass_invariant",
+    "OmegaWaterFlow.conservative_closed_volume_exact",
+    "OmegaWaterFlow.cfl_gate_sound",
+    "OmegaWaterFlow.air_to_water_snell_subcritical",
+    "OmegaWaterFlow.q32_river_offset_exact",
+    "OmegaWaterFlow.water_watt_cbf_sound"
+  ],
+  "broken_model_controls": [
+    {
+      "name": "OmegaWaterFlow.broken_unclamped_depth_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    },
+    {
+      "name": "OmegaWaterFlow.broken_nonconservative_leak_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    },
+    {
+      "name": "OmegaWaterFlow.broken_unguarded_cfl_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    },
+    {
+      "name": "OmegaWaterFlow.broken_f32_river_snap_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    },
+    {
+      "name": "OmegaWaterFlow.broken_water_watt_cbf_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    }
+  ]
+}
