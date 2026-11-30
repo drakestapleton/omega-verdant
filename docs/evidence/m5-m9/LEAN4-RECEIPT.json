@@ -1,0 +1,45 @@
+{
+  "spec": "omega-verdant/lean4-receipt/1",
+  "date": "2026-11-30",
+  "toolchain": "leanprover/lean4:v4.35.0",
+  "proof_file": "docs/proofs/VerdantWorldSafety.lean",
+  "verdict": "PASS",
+  "sorry_count": 0,
+  "native_decide_count": 0,
+  "axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "theorems_proved": [
+    "VerdantWorldSafety.swept_capsule_non_penetration",
+    "VerdantWorldSafety.fluid_volume_camera_passthrough",
+    "VerdantWorldSafety.watt_cbf_thermal_safety",
+    "VerdantWorldSafety.mtp4_refuses_serial_k1",
+    "VerdantWorldSafety.mtp4_admit_ge_four",
+    "VerdantWorldSafety.nonce_replay_strictly_monotone",
+    "VerdantWorldSafety.parallel_island_partition_disjoint"
+  ],
+  "broken_model_controls": [
+    {
+      "name": "VerdantWorldSafety.broken_solid_penetration_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    },
+    {
+      "name": "VerdantWorldSafety.broken_watt_overrun_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    },
+    {
+      "name": "VerdantWorldSafety.broken_k1_serial_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    },
+    {
+      "name": "VerdantWorldSafety.broken_replay_admitted_refuted",
+      "refuted": true,
+      "status": "REFUTED_AS_EXPECTED"
+    }
+  ]
+}
