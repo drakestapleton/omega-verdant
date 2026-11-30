@@ -263,6 +263,12 @@ if [ "$MUT_RC" -eq 0 ]; then
 fi
 echo "PASS planted_defect_killed (Q4_K +1.0 perturbation exited rc=$MUT_RC)"
 
+# 11. Optional pure-OM-2 omega-inspector static scan gate
+if [ -x "$HOME/.local/bin/omega-inspector-hook" ]; then
+  "$HOME/.local/bin/omega-inspector-hook" --repo "$ROOT"
+  echo "PASS omega_inspector_scan"
+fi
+
 COMBINED_DIGEST="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
   "$OUT_VRAM" "$OUT_AQM" "$OUT_VTK" "$OUT_CODECS" "$OUT_PE" "$OUT_PE_SYNTH" "$OUT_MEMO" "$OUT_PHYS" "$OUT_CRYST" "$OUT_SRV_TEST" \
   | (command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum) | awk '{print $1}')"
