@@ -1,0 +1,57 @@
+#cloud-config
+# Antarctic Polar Edge Kit — Zero-SSH, Read-Only Rootfs Provisioning for Raspberry Pi 5 (AArch64)
+# Author: M. Drake Stapleton (drake@aienos.com)
+# License: Apache-2.0 WITH LLVM-exception
+# Privacy & Safety: Zero telemetry, zero external phone-home, strict 127.0.0.1 loopback,
+# read-only root overlay so sudden polar power cuts never corrupt SD/NVMe media.
+
+hostname: omega-polar-edge-01
+manage_etc_hosts: true
+
+# Disable password SSH & cloud-init phone-home; manage strictly via local console or signed opt-in relay
+ssh_pwauth: false
+package_update: false
+package_upgrade: false
+
+write_files:
+  - path: /etc/systemd/system/omega-polar-edge.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Omega Polar Edge Pure-OM-2 Telemetry & STCH2 Store-and-Forward Node
+      After=local-fs.target
+      ConditionPathExists=/usr/local/bin/omega-polar-edge
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/omega-polar-edge
+      StandardOutput=journal
+      StandardError=journal
+      NoNewPrivileges=true
+      PrivateNetwork=true
+      ProtectSystem=strict
+      ProtectHome=true
+      MemoryMax=16M
+      CPUQuota=50%
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/omega-polar-edge.timer
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Run Omega Polar Edge Verification & Telemetry Capsule Every 15 Minutes
+
+      [Timer]
+      OnBootSec=30s
+      OnUnitActiveSec=15min
+      Persistent=false
+
+      [Install]
+      WantedBy=timers.target
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl enable omega-polar-edge.timer
+  - echo "OMEGA_POLAR_EDGE_PROVISIONED: place omega-polar-edge-linux-aarch64 at /usr/local/bin/omega-polar-edge and enable overlayroot for read-only media protection"

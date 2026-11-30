@@ -1,0 +1,4 @@
+d6f816552fa7b326a52fd17f9b70a4fe3fac1e3c263eb011faec00a66eac551c  om/polar_edge/polar_edge.om
+dec1efd7cd0cc6290362987663ae5b3657ab9a8cba0442ecdd7dfe53880132f0  om/polar_edge/build-polar-edge.sh
+c80e97066ac7b20308589294d23936a1a4b9823c075b7bc9fc93dea087ccdfe0  docs/polar-edge/cloud-init-polar-pi5.yaml
+a824fb3c59d1b93ea9015f8368de214c6c02bc78f912fa3145382615c8f88de3  docs/polar-edge/ANTARCTIC-SCIENCE-PROPOSAL.md
